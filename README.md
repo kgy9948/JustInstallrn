@@ -4,6 +4,8 @@
 
 Android 앱을 원하는 대로 설치하는 앱입니다. 설치하기 전에 속을 들여다보고, 필요하면 바꾸고, 잘못되면 옛 버전으로 돌아갑니다. Google 의 '개발자 확인(developer verification)'으로 설치가 막혀도, Android 가 허락하는 길로 이어서 설치할 수 있습니다.
 
+> **주의:** 이 버전(0.10.1)에서는 '위험한 설정'의 '시스템 개발자 검증 서비스 끄기'를 켜지 마세요. 끄면 앱에서 다시 켤 수 없습니다. 이미 끄셨다면 PC 에서 `adb shell pm enable --user 0 com.google.android.verifier` 로 되돌릴 수 있습니다. 다음 버전에서 고칩니다.
+>
 > **꼭 읽어 주세요.** 믿을 수 있는 곳에서 받은 파일만 설치하세요. 설치 전 미리 보기에서 **서명과 권한**을 꼭 확인하세요. 무선 디버깅·Shizuku·루트, 고급 절차, 그리고 '위험한 설정'은 **검사를 건너뜁니다** — 보호가 줄어듭니다. 바꿔서 설치한 앱은 서명이 달라져 원래 앱 위에 덮어쓸 수 없고 이어서 업데이트할 수 없습니다. 중요한 앱은 미리 백업하세요. 다른 사람의 폰에는 동의 없이 쓰지 마세요. 보증은 없습니다(MIT). 이 앱은 **Google 이 만들거나 보증한 것이 아닙니다.**
 
 **세 단계로 시작:** ① 설치 › '앱 설치 허용'을 한 번 켜기 → ② 앱 파일(APK 등) 고르기 → ③ 미리 보기를 확인하고 설치. 자세한 길잡이는 [GUIDE.md](GUIDE.md) 를 보세요.
@@ -41,6 +43,8 @@ Android 8.0 이상. 설치는 늘 폰의 기본 사용자에게만 합니다. �
 
 Installs Android apps your way: look inside first, change what you like, and go back to an old version when an update disappoints. When Google's **developer verification** blocks an install, you can continue over a way that Android allows.
 
+> **Warning:** Do not use 'Turn off the system developer verifier' under 'Risky settings' in this version (0.10.1): the app cannot turn it back on. If you already did, undo it from a PC with `adb shell pm enable --user 0 com.google.android.verifier`. The next version fixes this.
+>
 > **Please read first.** Only install files from places you trust. Always check the **signer and permissions** in the preview. Wireless debugging, Shizuku, root, the advanced flow and the "Risky settings" **skip a check** — you get less protection. A changed app has a different signature: it can't overwrite the original or be updated later. Back up important apps first. Never use it on someone else's phone without their consent. No warranty (MIT). This app is **not made or endorsed by Google.**
 
 **Start in three steps:** ① turn on "allow installing apps" once → ② pick an app file → ③ check the preview and install. See [GUIDE.md](GUIDE.md).

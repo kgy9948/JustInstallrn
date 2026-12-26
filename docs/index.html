@@ -45,6 +45,8 @@ d.dataset.lang=(lg==='ko'||lg==='en')?lg:((navigator.languages||[navigator.langu
 <div class="wrap">
 
 <div class="card warn">
+<!--KNOWN--><p lang="ko"><b>주의.</b> 이 버전(0.10.1)에서는 '위험한 설정'의 '시스템 개발자 검증 서비스 끄기'를 켜지 마세요. 끄면 앱에서 다시 켤 수 없습니다. 이미 끄셨다면 PC 에서 <code>adb shell pm enable --user 0 com.google.android.verifier</code> 로 되돌릴 수 있습니다. 다음 버전에서 고칩니다.</p>
+<p lang="en"><b>Warning.</b> Do not use 'Turn off the system developer verifier' under 'Risky settings' in this version (0.10.1): the app cannot turn it back on. If you already did, undo it from a PC with <code>adb shell pm enable --user 0 com.google.android.verifier</code>. The next version fixes this.</p><!--/KNOWN-->
 <p lang="ko"><b>꼭 읽어 주세요.</b> 믿을 수 있는 곳에서 받은 파일만 설치하세요. 설치 전 <b>서명과 권한</b>을 꼭 확인하세요. 무선 디버깅·Shizuku·루트, 고급 절차, '위험한 설정'은 <b>검사를 건너뜁니다</b>. Play 프로텍트나 검증을 끄면 보호가 사라지고 은행·회사 앱이 안 될 수 있으며 시스템 업데이트가 되돌릴 수 있습니다 — 되돌리는 법은 앱과 안내서에 있습니다. 바꿔서 설치한 앱은 이어서 업데이트할 수 없습니다. 다른 사람의 폰에는 동의 없이 쓰지 마세요. 보증은 없습니다(MIT). 이 앱은 <b>Google 이 만들거나 보증한 것이 아닙니다.</b> 아직 실제 폰에서 두루 시험하지는 못했습니다.</p>
 <p lang="en"><b>Please read first.</b> Only install files you trust. Always check the <b>signer and permissions</b>. Wireless debugging, Shizuku, root, the advanced flow and "Risky settings" <b>skip a check</b>. Turning off Play Protect or the verifier removes protection, may break banking/company apps, and a system update can switch it back — undo steps are in the app and the guide. A changed app can't be updated later. Never use it on someone else's phone without consent. No warranty (MIT). <b>Not made or endorsed by Google.</b> Not yet widely tested on real phones.</p>
 </div>
