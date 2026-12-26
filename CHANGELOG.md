@@ -1,0 +1,60 @@
+# JustInstallrn
+
+## 0.10.1 (2026-12-27) — 첫 공개 버전 / first public release
+- **Android 개발자 확인 페이지**: 이 폰의 지금 상태(Android 판·검증 서비스·Play 프로텍트·나라), 날짜와 출처가 있는 연표를 보여 줍니다.
+- **막혀도 이어서 설치**: Google 의 개발자 확인으로 막히면 검사받지 않는 길(무선 디버깅·Shizuku·루트)로 이어 갑니다. 설정으로 자동 전환, 고급 절차 안내와 PC 명령도 넣었습니다.
+- **반대 글과 처음 쓰는 분을 위한 안내**를 앱 안에 넣었습니다.
+- **위험한 설정(기본 꺼짐)**: 꼭 필요한 사람을 위해 Play 프로텍트 설치 검사와 시스템 개발자 검증 서비스를 끄는 스위치. 세 번 경고하고 문장을 직접 입력해야 켜지며, 한 번에 되돌릴 수 있고 저절로 되돌리는 시간도 고를 수 있습니다. **검증 서비스를 꺼 둔 채 설치가 실패하면 앱이 알아서 도로 켜고 알려 줍니다.** 모두 본인 책임입니다.
+- **규칙이 바뀌기 전에**(보관함): 스토어에서 받지 않고 직접 설치한 앱을 한꺼번에 보관하고, '폰 백업' 설치 세트로 되돌립니다. 공간 확인과 실패 목록도 보여 줍니다.
+- **삼성 '보안 위험 자동 차단' 안내 카드**: 무엇인지 설명만 하고, 설정은 바꾸지 않습니다.
+- 이제 공개 앱입니다. 앱 안에서 새 버전을 확인하고 받습니다(해시 확인). FreeDroidWarn 을 널리 알립니다.
+- (0.10.0 은 비공개 베타였습니다. 0.10.0 에서 올리면 꺼 두었던 위험한 설정 상태를 알아보고 '모두 되돌리기'를 띄웁니다.)
+
+---
+- **Developer verification page**: this phone's current state (Android, verifier service, Play Protect, country) and a timeline with dates and source.
+- **Install even when blocked**: when Google's developer verification blocks an install, continue over an unchecked way (wireless debugging, Shizuku, root), optionally automatically; with the advanced flow explained and a PC command.
+- **Before the rules change** (Vault): keep every sideloaded (non-store) app in one go and bring them back with a 'Phone backup' install set; with a free-space check and a list of what failed.
+- **Samsung Auto Blocker info card**: explains it; changes nothing.
+- **Risky settings** now auto-restore the verifier and say so if an install fails while it is off.
+- First public release. 0.10.0 was a private beta; updating from it recognises any risky setting left on and offers 'Put it all back'.
+- **A protest text and a first-time guide** are now in the app.
+- **Risky settings (off by default)**: for those who need it, switches to turn off Play Protect's install scan and the system developer verifier. They require three warnings and a typed sentence, can be put back with one tap, and can switch back by themselves after a chosen time. You do this at your own risk.
+- Now a public app: it checks for and downloads updates in-app (hash-checked). It promotes FreeDroidWarn.
+
+
+## 0.9.3 (2026-12-26)
+- 앱을 켜면 Google 의 'Android 개발자 확인' 제도를 알려 주는 안내가 나옵니다. 이번만 닫기 · 다음 업데이트까지 닫기 · 평생 보지 않기 중에서 고르고, 설정에서 다시 볼 수 있습니다
+
+---
+- A notice about Google's Android developer verification appears when the app opens. Close it once, until the next update or for good; Settings can bring it back
+
+## 0.9.2 (2026-12-25)
+- 새 아이콘과 새 시작 애니메이션, 새 포인트 색. 설정과 보관함은 그대로 이어집니다
+- **업데이트한 뒤 다시 켜기** (설정 › 업데이트): 새 버전으로 바뀐 뒤 앱을 다시 열어 줍니다. 폰이 막으면 알림으로 알려 드립니다
+
+---
+
+- New icon, new startup animation and a new accent colour. Your settings and vault stay as they are
+- **Reopen after updating** (Settings › Updates): opens the app again once the new version is in. If the phone blocks it, you get a notification
+
+## 0.9.1
+- 설치할 때만 디버깅 켜기: 설치를 시작할 때 무선 디버깅을 켜고, 끝나면 켜기 전 상태로 되돌립니다. 실패 · 취소 · 앱이 꺼짐 · 다시 시작에도 되돌리고, 직접 켜 두신 것은 건드리지 않습니다. 짝지은 뒤 한 번 묻고, 설정 › 설치하는 길에서 바꿉니다
+- 켜져 있는 동안 알림과 설치 화면에 보이고, 최근에 언제 몇 초 켰는지 설정에 남습니다
+- Wi-Fi 가 없거나 폰이 막으면 까닭을 알리고 Android 의 설치 창으로 이어 갑니다
+
+---
+
+- Debugging only while installing: wireless debugging comes on when an install starts and goes back to how it was afterwards, also after a failure, a cancel, the app being closed or a restart. If you turned it on yourself it stays on. Asked once after pairing; change it in Settings › How it installs
+- While it's on, a notification and the install screen say so, and Settings shows when it was on and for how long
+- Without Wi-Fi, or if the phone blocks it, the app says why and uses Android's install window
+
+## 0.9.0
+- 첫 시험 버전: 앱 파일 열기와 미리 보기, 일반 · 무선 디버깅 · Shizuku · 루트 설치, 바꿔서 설치, 보관함과 설치 세트, 기록과 되돌리기
+- 폰의 기본 사용자에게만 설치 (업무 프로필 · 듀얼 앱 · 보안 폴더 안에서는 거절)
+- 아직 시험하지 못한 것: Shizuku · 루트, 실제 폰
+
+---
+
+- First test version: open and preview app files; normal, wireless debugging, Shizuku and root installs; change before installing; vault and install sets; history with undo
+- Installs for the main user only (refuses inside a work profile, dual-app space or secure folder)
+- Not tested yet: Shizuku and root, real phones

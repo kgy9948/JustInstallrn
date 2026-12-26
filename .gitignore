@@ -1,0 +1,20 @@
+# Android build output
+android/.gradle/
+android/.idea/
+android/.kotlin/
+android/**/build/
+android/local.properties
+# never publish: signing keys, app files
+android/signing/
+signing/
+*.jks
+*.keystore
+*.p12
+keystore.properties
+*.apk
+*.apks
+*.aab
+__pycache__/
+# own small test apps used by the unit tests
+!android/app/src/test/resources/*.apk
+!android/app/src/test/resources/*.apks

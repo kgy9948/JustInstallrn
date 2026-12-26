@@ -1,0 +1,13 @@
+{
+  "id": "JustInstallrn",
+  "name": "JustInstallrn",
+  "repo": "kgy9948/JustInstallrn",
+  "color": "#6B3FD4",
+  "group": "mobile",
+  "desc": "Android 앱 파일(APK · APKS · XAPK · APKM)을 살펴보고 설치 · 바꾸기 · 되돌리기. 개발자 확인으로 막혀도 설치 (Android, 폰에서만)",
+  "descEn": "Inspect, install, change and roll back Android app files (APK, APKS, XAPK, APKM); install even when developer verification blocks it (Android, phone only)",
+  "flags": ["X", "X", "X", "X", "X", "O", "O", "O", "X"],
+  "install": {"type": "mobile"},
+  "mobile": {"package": "com.namulabs.justinstallrn", "apk": "^JustInstallrn-[\\d.]+\\.apk$"},
+  "site": "https://kgy9948.github.io/JustInstallrn/"
+}

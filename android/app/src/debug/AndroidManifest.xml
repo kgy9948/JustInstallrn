@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 시험용 빌드에만: 에뮬레이터 시험이 파일을 열고 상태를 읽는 창구 (tests/e2e.py) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application><receiver android:name="com.namulabs.justinstallrn.DebugReceiver" android:exported="true"><intent-filter><action android:name="com.namulabs.justinstallrn.DEBUG" /></intent-filter></receiver></application>
+</manifest>
