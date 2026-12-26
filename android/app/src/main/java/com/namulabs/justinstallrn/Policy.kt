@@ -8,13 +8,14 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.namulabs.justinstallrn.core.RiskCore
+import com.namulabs.justinstallrn.core.RiskPhone
+import com.namulabs.justinstallrn.core.Say
 import com.namulabs.justinstallrn.core.Way
 
 /** 사실 확인 날짜 (화면에 보임) */
@@ -31,11 +32,9 @@ object Policy {
     private val c get() = App.ctx
     /** Android 16 QPR2(API 36 QPR) 부터 설치 때 개발자 확인이 붙기 시작 (소스에 API 37 상수) */
     val sdk get() = Build.VERSION.SDK_INT
-    /** 시스템 개발자 검증 서비스가 이 폰에 있는지: 공개된 액션으로 찾는다 (패키지 이름을 박아 넣지 않음) */
-    fun verifier(): android.content.pm.ResolveInfo? = runCatching {
-        c.packageManager.queryIntentServices(Intent("android.content.pm.action.VERIFY_DEVELOPER"), 0).firstOrNull()
-    }.getOrNull()
-    fun verifierPkg(): String? = verifier()?.serviceInfo?.packageName
+    /** 시스템 개발자 검증 서비스: 공개된 액션으로 찾는다. 꺼 둔 것도 찾고, 시스템 앱만 (아무 앱이나 같은 액션을 적을 수 있으므로) */
+    private const val FIND = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS
+    fun verifierPkg(): String? = core.pkg()
 
     /** Play 프로텍트(설치 검사)에 대한 사용자 동의 값. 1 켜짐 · -1 꺼짐 · 없으면 null */
     fun playProtect(): Boolean? = runCatching { Settings.Global.getInt(c.contentResolver, "package_verifier_user_consent") }.getOrNull()?.let { it >= 0 }
@@ -59,7 +58,7 @@ object Policy {
     fun facts(): List<Fact2> = buildList {
         add(Fact2("이 폰의 Android", "This phone's Android", "Android " + (Build.VERSION.RELEASE ?: "?") + " · API $sdk", sdk >= 26))
         val v = verifierPkg()
-        add(Fact2("개발자 검증 서비스", "Developer verifier service", if (v != null) t("있음 ($v)", "present ($v)") else if (sdk >= 36) t("찾지 못함", "not found") else t("이 Android 에는 없음", "not on this Android"), v == null))
+        add(Fact2("개발자 검증 서비스", "Developer verifier service", if (v != null) (if (verifierOff) t("꺼져 있음 ($v)", "off ($v)") else t("켜져 있음 ($v)", "on ($v)")) else if (sdk >= 36) t("찾지 못함", "not found") else t("이 Android 에는 없음", "not on this Android"), v == null))
         val p = playProtect()
         add(Fact2("Play 프로텍트 설치 검사 동의", "Play Protect install-scan consent", when (p) { true -> t("켜짐", "on"); false -> t("꺼짐", "off"); null -> t("알 수 없음", "can't tell") }, if (p == null) null else !p))
         val co = country()
@@ -82,42 +81,64 @@ object Policy {
         if (runCatching { ctx.startActivity(Intent(a).let { if (a == Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES) it.setData(Uri.parse("package:" + ctx.packageName)) else it }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)) return }
     fun pcCommand(file: String = "app.apk") = "adb install --user 0 \"$file\""
 
-    // ── 위험한 설정: 끄기 전 상태를 적어 두고, 한 번에 되돌리기 ──
-    private fun sp() = c.getSharedPreferences("policy", Context.MODE_PRIVATE)
-    var ppOff by mutableStateOf(false); private set     // 이 앱이 Play 프로텍트 동의를 꺼 둔 상태
+    // ── 위험한 설정 (셈은 core/RiskCore.kt): 셸을 쓰므로 모두 뒤에서 돌고, 끝나면 폰의 진짜 상태를 보여 줌 ──
+    private val sp by lazy { c.getSharedPreferences("policy", Context.MODE_PRIVATE) }
+    private val phone = object : RiskPhone {
+        override fun verifiers() = runCatching { c.packageManager.queryIntentServices(Intent("android.content.pm.action.VERIFY_DEVELOPER"), FIND).mapNotNull { it.serviceInfo?.applicationInfo }.filter { Installed.system(it) }.associate { it.packageName to it.enabled } }.getOrDefault(emptyMap())
+        override fun enabled(pkg: String) = runCatching { c.packageManager.getApplicationInfo(pkg, FIND).enabled }.getOrNull()
+        override fun shell(cmd: String) = withShell { it.run(cmd) }
+        override fun get(key: String) = runCatching { Settings.Global.getString(c.contentResolver, key) }.getOrNull()
+        override fun put(key: String, v: String?) = runCatching { Settings.Global.putString(c.contentResolver, key, v) }.getOrDefault(false)
+        override fun read(key: String) = sp.all[key]?.toString()
+        // 0.10.1 까지는 참 · 거짓으로 적었으므로 지우고 글로 다시 적음
+        override fun write(vararg kv: Pair<String, String?>) { sp.edit().apply { kv.forEach { (k, v) -> if (v == null) remove(k) else putString(k, v) } }.commit() }
+        override fun sleep(ms: Long) = Thread.sleep(ms)
+    }
+    private val core = RiskCore(phone)
+    /** 되돌리기에 쓸 셸: 루트 · Shizuku · 무선 디버깅. 꺼 둔 무선 디버깅은 켤 권한이 있으면 잠깐 켰다가 그대로 되돌림 */
+    private fun <T> withShell(a: (Sh) -> T): T {
+        listOf(Way.ROOT, Way.SHIZUKU).firstOrNull { Ways.ready(it) }?.let { return a(Ways.shell(it)) }
+        if (!Adb.me.paired) throw Say("무선 디버깅 · Shizuku · 루트 가운데 하나가 준비되어 있어야 합니다", "Needs wireless debugging, Shizuku or root")
+        if (Once.supported && Adb.me.canEnable && Adb.me.enabled != true || Once.wanted) { val sh = Once.open(); try { return a(sh) } finally { Once.close(false) } }
+        return a(Ways.shell(Way.ADB))
+    }
+    /** 되돌릴 때 무선 디버깅이 있어야 하는지 */
+    val needsWifi get() = listOf(Way.ROOT, Way.SHIZUKU).none { Ways.ready(it) }
+
+    var ppOff by mutableStateOf(false); private set
+    /** 폰에서 읽은 상태: 누가 껐든 꺼져 있으면 true */
     var verifierOff by mutableStateOf(false); private set
-    var until by mutableStateOf(0L); private set         // 저절로 되돌릴 시각 (0 = 없음)
+    var until by mutableLongStateOf(0L); private set         // 저절로 되돌릴 시각 (0 = 없음). 지났는데 남아 있으면 아직 못 되돌린 것
+    var busy by mutableStateOf(false); private set
+    /** 마지막으로 되돌리지 못한 까닭 */
+    var problem by mutableStateOf<String?>(null); private set
     val anythingOff get() = ppOff || verifierOff
-    private val main = Handler(Looper.getMainLooper())
 
-    fun load() { val s = sp(); ppOff = s.getBoolean("ppOff", false); verifierOff = s.getBoolean("verOff", false); until = s.getLong("until", 0L); if (until > 0) arm() }
-    private fun save() { sp().edit().putBoolean("ppOff", ppOff).putBoolean("verOff", verifierOff).putLong("until", until).apply() }
+    private fun show() { val pp = core.ppOff(); val ver = core.verifierOn() == false; val u = sp.getLong("until", 0L); ui { ppOff = pp; verifierOff = ver; until = u; if (!pp && !ver) problem = null; Ways.tick++ } }
+    private fun say(e: Throwable) = if (e is NoDebug) e.why.t() else e.say()
+    /** 앱(또는 앱의 알람 · 부팅 알림)이 깨어날 때마다 */
+    fun load() { runCatching { core.reconcile() }.onFailure { Log.e("risk", it) }; val u = sp.getLong("until", 0L)
+        ppOff = core.ppOff(); verifierOff = core.verifierOn() == false; until = u
+        if (u > 0) { if (!anythingOff) timer(0) else RiskTimer.set(c, u) } }
 
-    /** Play 프로텍트 설치 검사 끄기/켜기. 이 앱이 가진 권한이나 셸로. 된 뒤 true */
-    fun setPlayProtect(on: Boolean): Boolean {
-        val v = if (on) 1 else -1
-        val ok = runCatching { Settings.Global.putInt(c.contentResolver, "package_verifier_user_consent", v); true }.getOrDefault(false) ||
-            shellWay()?.let { w -> runCatching { Ways.shell(w).run("settings put global package_verifier_user_consent $v"); runCatching { Ways.shell(w).run("settings put global verifier_verify_adb_installs ${if (on) 1 else 0}") }; true }.getOrDefault(false) } ?: false
-        if (ok) { ppOff = !on; save() }; Ways.tick++; return ok
+    @Synchronized private fun work(what: String, a: () -> Unit): String? = try { a(); Log.i("위험한 설정: $what 됨"); null } catch (e: Throwable) { Log.e("risk $what", e); say(e) } finally { show() }
+    /** 화면에서: 뒤에서 돌리고 까닭(성공이면 null)을 돌려줌 */
+    private fun later(a: () -> String?, done: (String?) -> Unit) { if (busy) return; busy = true; bg { val r = runCatching(a).getOrElse { say(it) }; ui { busy = false; done(r) } } }
+    fun prove(done: (String?) -> Unit) = later({ work("되켜 보기") { core.prove() } }, done)
+    fun setVerifier(on: Boolean, done: (String?) -> Unit) = later({ if (on) verifierBack() else work("검증 끄기") { core.verifierOff() } }, done)
+    fun setPlayProtect(on: Boolean, done: (String?) -> Unit) = later({ work("프로텍트 $on") { if (on) core.protectBack() else core.protectOff() } }, done)
+    fun restoreAll(done: (String?) -> Unit) = later(::restoreNow, done)
+    /** 설치 줄에서: 실패하면 도로 켬 */
+    fun verifierBack(): String? = work("검증 켜기") { core.verifierBack() }.also { if (it == null && !core.ppOff()) timer(0) }
+    /** 모두 되돌리기. 하나가 안 되어도 나머지는 함. null = 다 됨 */
+    fun restoreNow(): String? {
+        val bad = listOfNotNull(if (core.ppOff()) work("프로텍트 켜기") { core.protectBack() } else null, if (core.verifierOn() == false) work("검증 켜기") { core.verifierBack() } else null).distinct().joinToString("\n").ifEmpty { null }
+        if (bad == null) timer(0); ui { problem = bad }; return bad
     }
-    /** 시스템 개발자 검증 서비스 끄기(disable-user, 되돌릴 수 있음)/켜기. 셸이 있어야 함 */
-    fun setVerifier(on: Boolean): String? {
-        val pkg = verifierPkg() ?: return t("이 폰에서는 검증 서비스를 찾지 못했습니다.", "No verifier service was found on this phone.")
-        val w = shellWay() ?: return t("무선 디버깅·Shizuku·루트 중 하나가 있어야 합니다.", "Needs wireless debugging, Shizuku or root.")
-        val sh = Ways.shell(w)
-        return if (on) { sh.run("pm enable --user 0 $pkg"); verifierOff = false; save(); Ways.tick++; null }
-        else {
-            sh.run("pm disable-user --user 0 $pkg")
-            // 서비스를 끈 뒤에도 설치가 되는지 바로 확인할 수 없으므로 끄기만 함. install-existing 로 언제든 되돌아옴
-            verifierOff = true; save(); Ways.tick++; null
-        }
-    }
-    /** 모두 켜 두었던 대로 되돌리기 */
-    fun restoreAll(): Boolean { var ok = true; if (ppOff) ok = setPlayProtect(true) && ok; if (verifierOff) setVerifier(true)?.let { ok = false }; until = 0; save(); main.removeCallbacksAndMessages(null); return ok }
-    /** 분 뒤에 저절로 되돌리기 (0 = 끔) */
-    fun setTimer(minutes: Int) { until = if (minutes <= 0) 0 else System.currentTimeMillis() + minutes * 60_000L; save(); main.removeCallbacksAndMessages(null); if (until > 0) arm() }
-    private fun arm() { val d = until - System.currentTimeMillis(); main.postDelayed({ if (until > 0 && System.currentTimeMillis() >= until) restoreAll() }, d.coerceIn(1000, 6 * 3600_000L)) }
-    fun restoreCommand(): String { val pkg = verifierPkg() ?: "<verifier>"; return buildList {
-        if (ppOff) add("adb shell settings put global package_verifier_user_consent 1")
-        if (verifierOff) add("adb shell pm enable --user 0 $pkg") }.joinToString("\n") }
+    fun setTimer(minutes: Int) = timer(if (minutes <= 0) 0 else System.currentTimeMillis() + minutes * 60_000L)
+    /** at 시각에 되돌리기 (0 = 안 함) */
+    fun timer(at: Long) { sp.edit().putLong("until", at).commit(); RiskTimer.set(c, at); ui { until = at } }
+    fun restoreCommand(): String = core.commands().joinToString("\n")
+    /** 끄기 전에 보여 줄, 이 폰의 진짜 이름이 든 명령 */
+    fun verifierCommand(): String = "adb shell pm enable --user 0 ${core.pkg()}"
 }

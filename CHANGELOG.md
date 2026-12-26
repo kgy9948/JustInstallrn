@@ -1,5 +1,21 @@
 # JustInstallrn
 
+## 0.10.2 (2026-12-27)
+- **고침: 꺼 둔 '시스템 개발자 검증 서비스'를 앱에서 다시 켤 수 없던 문제.** 0.10.0 과 0.10.1 에서 껐다면 새 버전을 처음 열 때 알아보고 띠로 알려 드립니다. '모두 되돌리기'를 누르면 도로 켜집니다. 켤 때는 무선 디버깅, Shizuku, 루트 가운데 하나가 필요합니다
+- 무선 디버깅으로 이 스위치를 누르면 앱이 꺼지던 문제도 고쳤습니다
+- 끄기 전에 다시 켤 수 있는지 먼저 시험합니다. 되지 않으면 끄지 않습니다. 마지막 경고에는 PC 에서 되돌리는 명령이 이 폰의 실제 이름으로 나옵니다
+- 끄거나 켠 뒤에는 폰의 상태를 다시 읽고, 정말 바뀌었을 때만 바뀌었다고 말합니다
+- 저절로 되돌리는 시간은 앱이 꺼져 있거나 폰을 다시 켜도 지켜집니다. 그때 연결할 길이 없으면 알림으로 알리고, 거기서 바로 다시 해 볼 수 있습니다
+- 되돌리면 Play 프로텍트 값도 끄기 전 그대로 돌아갑니다
+
+---
+- **Fixed: once switched off, the system developer verifier could not be switched back on from the app.** If you turned it off in 0.10.0 or 0.10.1, the new version notices at its first start and shows a banner; 'Put it all back' turns it on again. That needs wireless debugging, Shizuku or root
+- Fixed: the app closed when this switch was used over wireless debugging
+- Before switching off, the app now tests that it can switch back on. If not, nothing is changed. The last warning shows the PC command with this phone's real package name
+- After every change the app reads the phone's state again and only says "done" when it really changed
+- The timer now also works when the app is closed or the phone restarts. If there is no way to connect at that moment, a notification says so and lets you try again
+- Putting things back also restores the Play Protect values you had before
+
 ## 0.10.1 (2026-12-27) — 첫 공개 버전 / first public release
 - **Android 개발자 확인 페이지**: 이 폰의 지금 상태(Android 판·검증 서비스·Play 프로텍트·나라), 날짜와 출처가 있는 연표를 보여 줍니다.
 - **막혀도 이어서 설치**: Google 의 개발자 확인으로 막히면 검사받지 않는 길(무선 디버깅·Shizuku·루트)로 이어 갑니다. 설정으로 자동 전환, 고급 절차 안내와 PC 명령도 넣었습니다.

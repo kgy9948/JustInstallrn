@@ -53,6 +53,8 @@
             </intent-filter>
         </activity>
         <service android:name=".WorkService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".RiskTimer$Later" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".RiskTimer$Ring" android:exported="false" />
         <service android:name=".Once$Later" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".Once$Wake" android:exported="false">
             <intent-filter>

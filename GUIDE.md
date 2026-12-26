@@ -45,10 +45,10 @@ Wi-Fi 가 없거나 Android 10 이하면, PC 에서 `adb install --user 0 "app.a
 업데이트 전에 지금 버전을 보관함에 넣어 두면 나중에 되돌릴 수 있습니다. 보관함에서 내보내 다른 기기로 옮기거나, 규칙이 바뀌기 전에 미리 받아 두세요.
 
 ## 10. 위험한 설정과 되돌리기
-'개발자 확인' 페이지 › 위험한 설정에서 Play 프로텍트 설치 검사와 검증 서비스를 끌 수 있습니다(세 번 경고 + 문장 입력). 켜 두면 메인 화면에 띠가 뜨고, 한 번 눌러 모두 되돌립니다. 앱이 사라졌다면 PC 에서도 되돌릴 수 있습니다:
+'개발자 확인' 페이지 › 위험한 설정에서 Play 프로텍트 설치 검사와 검증 서비스를 끌 수 있습니다(세 번 경고 + 문장 입력). 꺼 둔 동안에는 메인 화면에 띠가 보이고, '모두 되돌리기'를 누르면 되돌아갑니다. 검증 서비스는 끌 때도 켤 때도 무선 디버깅, Shizuku, 루트 가운데 하나가 필요합니다. 앱에서 되돌릴 수 없으면 PC 에서 아래 명령을 쓰세요. 앱의 'PC 명령 보기'에 이 폰의 실제 이름이 든 명령이 나옵니다.
 ```
 adb shell settings put global package_verifier_user_consent 1
-adb shell pm enable --user 0 <검증 서비스 패키지>
+adb shell pm enable --user 0 com.google.android.verifier
 ```
 
 ## 11. 자주 나오는 문제
@@ -108,10 +108,10 @@ Samsung's Auto Blocker can stop sideloaded installs and debugging. Turn it off i
 Keep the current version in the Vault before updating so you can go back. Export to move to another device or to save copies before the rules change.
 
 ## 10. Risky settings and undo
-On the Developer verification page › Risky settings you can turn off Play Protect's install scan and the verifier (three warnings + a typed sentence). While off, a banner on the main screen puts it all back with one tap. If the app is gone, undo from a PC:
+On the Developer verification page › Risky settings you can turn off Play Protect's install scan and the verifier (three warnings + a typed sentence). While something is off, a banner stays on the main screen and 'Put it all back' undoes it. The verifier needs wireless debugging, Shizuku or root both to go off and to come back. If the app can't do it, use a PC; 'Show the PC command' in the app has this phone's real package name:
 ```
 adb shell settings put global package_verifier_user_consent 1
-adb shell pm enable --user 0 <verifier package>
+adb shell pm enable --user 0 com.google.android.verifier
 ```
 
 ## 11. Common errors

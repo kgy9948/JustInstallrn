@@ -95,32 +95,48 @@ fun PolicyScreen() {
 @Composable private fun RiskySection() {
     val ctx = LocalContext.current; Ways.tick
     NowSection(t("위험한 설정", "Risky settings"), t("권하지 않습니다. 설치는 위의 '검사받지 않는 길'로 하는 것이 낫습니다. 꼭 필요할 때만, 직접 켜세요.", "Not recommended. Prefer the unchecked ways above. Only if you really need to, and only you can turn these on.")) {
-        var gate by remember { mutableStateOf<String?>(null) }
+        var gate by remember { mutableStateOf<String?>(null) }; var cannot by remember { mutableStateOf<String?>(null) }
         if (Policy.anythingOff) { Body(t("지금 꺼 둔 것이 있습니다.", "Something is off right now."), true); TimerRow() }
         Body(t("Play 프로텍트 설치 검사", "Play Protect install scan"), true)
         Hint(t("새 앱을 Google 에 보내 검사하는 것에 대한 동의입니다. 끄면 그 검사를 건너뜁니다. 폰 제조사에 따라 효과가 다를 수 있고, Play 스토어 자체 검사는 Play 프로텍트 화면에서 꺼야 합니다.", "Your consent to scanning new apps with Google. Off = that scan is skipped. The effect varies by phone, and the Play Store's own scan is turned off in the Play Protect screen."))
-        NowToggle(t("설치 검사 동의", "Install-scan consent"), null, !Policy.ppOff, enabled = true) { on -> if (on) { if (!Policy.setPlayProtect(true)) toast(t("되돌리지 못했습니다.", "Couldn't turn it back on.")) } else gate = "pp" }
+        NowToggle(t("설치 검사 동의", "Install-scan consent"), null, !Policy.ppOff, enabled = !Policy.busy) { on -> if (on) Policy.setPlayProtect(true) { told(it, true) } else gate = "pp" }
         NowBtn(t("Play 프로텍트 화면 열기", "Open the Play Protect screen")) { runCatching { ctx.startActivity(Intent("com.google.android.gms.security.settings.VerifyAppsSettingsActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { toast(t("이 폰에는 그 화면이 없습니다.", "No such screen on this phone.")) } }
         HorizontalDivider(color = LocalLook.current.line)
         Body(t("시스템 개발자 검증 서비스", "System developer verifier"), true)
         val vp = Policy.verifierPkg()
         Hint(if (vp == null) t("이 폰에서는 검증 서비스를 찾지 못했습니다. 끌 것이 없습니다.", "No verifier service found on this phone; nothing to turn off.")
-             else t("이 서비스를 꺼 두면 개발자 확인 검사를 하지 않습니다. 끄기(disable)만 하므로 언제든 되돌릴 수 있습니다. 무선 디버깅·Shizuku·루트 중 하나가 있어야 합니다.", "Turning this off stops the verification check. It only disables (never removes), so it's reversible. Needs wireless debugging, Shizuku or root."))
-        if (vp != null) NowToggle(t("검증 서비스", "Verifier service"), null, !Policy.verifierOff) { on -> if (on) { Policy.setVerifier(true)?.let { toast(it) } } else gate = "ver" }
+             else t("이 서비스를 꺼 두면 개발자 확인 검사를 하지 않습니다. 지우지 않고 끄기만 합니다. 끌 때도 다시 켤 때도 무선 디버깅, Shizuku, 루트 가운데 하나가 있어야 합니다.", "Turning this off stops the verification check. It is only switched off, never removed. Both off and back on need wireless debugging, Shizuku or root."))
+        if (vp != null) NowToggle(t("검증 서비스", "Verifier service"), if (Policy.busy) t("폰에서 확인하는 중", "Checking on the phone") else if (Policy.verifierOff) t("지금 꺼져 있습니다", "Off right now") else null, !Policy.verifierOff, enabled = !Policy.busy) { on ->
+            if (on) Policy.setVerifier(true) { told(it, true) } else Policy.prove { why -> if (why == null) gate = "ver" else cannot = why } }
+        cannot?.let { why -> Ask(t("지금은 끌 수 없습니다", "Can't turn it off now"), { cannot = null }, { NowBtn(t("설정으로 가기", "Go to Settings"), kind = Kind.QUIET) { cannot = null; Nav.tab = "settings" }; NowBtn(t("닫기", "Close"), kind = Kind.FILL) { cannot = null } }) {
+            Body(t("끄기 전에 다시 켤 수 있는지 시험해 보았는데 되지 않았습니다. 그래서 아무것도 바꾸지 않았습니다.", "Before switching it off, the app tests that it can switch it back on. That test failed, so nothing was changed.")); Hint(why) } }
         Hint(t("※ 설치 미리 보기(서명·권한)는 이 설정과 상관없이 늘 먼저 보여 줍니다. 은행·회사 앱은 이런 설정을 바꾸면 안 될 수 있고, 시스템 업데이트가 되돌릴 수 있습니다. 바꾸기 전에 중요한 앱을 백업해 두세요. 모두 본인 책임입니다.", "The install preview (signer, permissions) is always shown regardless. Banking or company apps may refuse to run, and a system update can switch these back. Back up important apps first. You do this at your own risk."))
         gate?.let { g -> RiskyGate(if (g == "pp") t("Play 프로텍트 설치 검사", "Play Protect install scan") else t("시스템 개발자 검증 서비스", "System developer verifier"), g == "ver", { gate = null }) {
-            gate = null; if (g == "pp") { if (!Policy.setPlayProtect(false)) toast(t("권한이 없어 바꾸지 못했습니다.", "Couldn't change it: no permission.")) } else Policy.setVerifier(false)?.let { toast(it) } } }
+            gate = null; if (g == "pp") Policy.setPlayProtect(false) { told(it, false) } else Policy.setVerifier(false) { told(it, false) } } }
     }
 }
 
-@Composable private fun TimerRow() { Hint(t("저절로 되돌리기", "Turn back on by itself")); NowChips(listOf("0" to t("안 함", "off"), "10" to t("10분 뒤", "in 10 min"), "60" to t("1시간 뒤", "in 1 h")), if (Policy.until == 0L) "0" else "?", { Policy.setTimer(it.toInt()) }) }
+/** 폰에서 다시 읽은 결과대로만 말함 */
+private fun told(why: String?, on: Boolean) = toast(if (why != null) t("바꾸지 못했습니다: ", "Not changed: ") + why else if (on) t("도로 켰습니다. 폰에서 켜진 것을 확인했습니다.", "Back on, checked on the phone.") else t("껐습니다. 폰에서 꺼진 것을 확인했습니다.", "Off, checked on the phone."))
+
+@Composable private fun TimerRow() {
+    val ctx = LocalContext.current; val u = Policy.until; val late = u > 0 && u < System.currentTimeMillis()
+    Hint(t("저절로 되돌리기", "Turn back on by itself"))
+    NowChips(listOf("0" to t("안 함", "off"), "10" to t("10분 뒤", "in 10 min"), "60" to t("1시간 뒤", "in 1 h")), if (u == 0L) "0" else "?", {
+        Policy.setTimer(it.toInt()); if (it != "0" && android.os.Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) runCatching { (ctx as android.app.Activity).requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 8) } })
+    if (late) Hint(t("되돌릴 시각이 지났지만 아직 되돌리지 못했습니다. 앱이 다시 해 봅니다.", "The time has passed but it isn't back on yet. The app keeps trying."))
+    else if (u > 0) Hint(t("${dateText(u)} 무렵에 되돌립니다. 앱을 닫거나 폰을 다시 켜도 됩니다. 그때 무선 디버깅에 연결할 수 없으면 알림으로 알려 드립니다. 폰 설정에서 이 앱을 '강제 종료'하면 앱을 다시 열 때까지 되돌리지 못합니다.", "Goes back on around ${dateText(u)}, also after closing the app or restarting the phone. If wireless debugging can't be reached then, you get a notification. After a 'Force stop' in the phone's settings nothing happens until you open the app again."))
+}
 
 @Composable private fun RestoreBar() {
-    val l = LocalLook.current; val ctx = LocalContext.current; var cmd by remember { mutableStateOf(false) }
-    NowBox { Body(t("Play 프로텍트·검증이 꺼져 있습니다", "Play Protect / verifier is off"), true); Hint(t("한 번 눌러 모두 되돌립니다. 앱이 사라졌다면 PC 명령으로도 됩니다.", "Tap once to put it all back. If the app is gone, a PC command also works."))
-        Buttons { NowBtn(t("모두 되돌리기", "Put it all back"), kind = Kind.FILL) { if (!Policy.restoreAll()) toast(t("일부는 셸이 있어야 되돌아갑니다.", "Some of it needs a shell to restore.")) }; NowBtn(t("PC 명령 보기", "Show the PC command")) { cmd = !cmd } }
+    var cmd by remember { mutableStateOf(false) }
+    NowBox { Body(offText(), true); Hint(t("한 번 눌러 모두 되돌립니다. 앱에서 안 되면 PC 명령으로 할 수 있습니다.", "Tap once to put it all back. If the app can't, the PC command does it."))
+        Policy.problem?.let { Hint(t("되돌리지 못했습니다: ", "Couldn't put it back: ") + it) }
+        Buttons { NowBtn(if (Policy.busy) t("되돌리는 중", "Working") else t("모두 되돌리기", "Put it all back"), kind = Kind.FILL, enabled = !Policy.busy) { Policy.restoreAll { if (it != null) cmd = true; told(it, true) } }; NowBtn(t("PC 명령 보기", "Show the PC command")) { cmd = !cmd } }
         if (cmd) CopyLine(Policy.restoreCommand()) }
 }
+/** 정말 꺼져 있는 것만 적음 */
+private fun offText() = if (Policy.ppOff && Policy.verifierOff) t("Play 프로텍트 검사와 개발자 검증 서비스가 꺼져 있습니다", "Play Protect's scan and the developer verifier are off") else if (Policy.verifierOff) t("개발자 검증 서비스가 꺼져 있습니다", "The developer verifier is off") else t("Play 프로텍트 설치 검사가 꺼져 있습니다", "Play Protect's install scan is off")
 
 /** 세 번 경고 + 문장 입력. 취소가 늘 기본값, 단추는 몇 초 뒤에 활성화 */
 @Composable
@@ -130,7 +146,9 @@ private fun RiskyGate(name: String, verifier: Boolean, onCancel: () -> Unit, onD
                else t("새 앱을 Google 로 보내 검사하는 보호가 꺼집니다. 악성 앱이 걸러지지 않을 수 있습니다.", "The protection that scans new apps with Google is off. Malware may not be caught.")
     val wrong = if (verifier) t("은행·회사 앱이 이 상태를 감지해 안 될 수 있고, 시스템 업데이트가 검증 서비스를 다시 켤 수 있습니다.", "Banking/company apps may detect this and refuse, and a system update can re-enable the verifier.")
                 else t("일부 앱이 보호가 꺼진 것을 감지할 수 있습니다. 시스템 업데이트가 되돌릴 수 있습니다.", "Some apps may notice the protection is off, and a system update can switch it back.")
-    val undo = t("설정이나 위의 '모두 되돌리기'로 언제든 되돌릴 수 있습니다. 모두 본인 책임입니다.", "You can undo this anytime in Settings or with 'Put it all back'. You do this at your own risk.")
+    val undo = if (verifier && Policy.needsWifi) t("되돌릴 때도 무선 디버깅이 있어야 합니다. Wi-Fi 가 없거나 짝짓기가 지워졌으면 먼저 다시 맞추어야 합니다. 그럴 때는 PC 에서 아래 명령으로 켤 수 있으니 적어 두세요. 모두 본인 책임입니다.", "Putting it back also needs wireless debugging. Without Wi-Fi, or if the pairing is gone, you must set that up again first. In that case the command below turns it on from a PC, so write it down. You do this at your own risk.")
+               else t("'모두 되돌리기'로 되돌릴 수 있습니다. 앱에서 안 되면 PC 에서 아래 명령으로 켤 수 있으니 적어 두세요. 모두 본인 책임입니다.", "'Put it all back' undoes this. If the app can't, the command below does it from a PC, so write it down. You do this at your own risk.")
+    val command = if (verifier) Policy.verifierCommand() else "adb shell settings put global package_verifier_user_consent 1"
     val phrase = t("위험을 감수하고 끕니다", "I turn this off at my own risk")
     var typed by remember { mutableStateOf("") }
     var armed by remember { mutableStateOf(false) }
@@ -141,7 +159,7 @@ private fun RiskyGate(name: String, verifier: Boolean, onCancel: () -> Unit, onD
         if (step < 3) NowBtn(t("이해했습니다", "I understand"), kind = Kind.DANGER, enabled = armed) { step++ }
         else NowBtn(t("끄기", "Turn off"), kind = Kind.DANGER, enabled = typed.trim() == phrase) { onDone() }
     }) {
-        if (step < 3) Body(msg[step])
+        if (step < 3) { Body(msg[step]); if (step == 2) CopyLine(command) }
         else { Body(t("아래 문장을 그대로 입력하세요 (붙여넣기 금지):", "Type this sentence exactly (no paste):")); Body("\u201C$phrase\u201D", true)
             NowField(typed, { typed = it }, Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Password)) }
     }
@@ -162,7 +180,7 @@ fun PolicyBanner() {
     Ways.tick; if (!Policy.anythingOff) return; val l = LocalLook.current
     NowBox(onClick = { Nav.tab = "policy" }) { Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(Icons.Outlined.GppMaybe, null, tint = l.warn)
-        Column(Modifier.weight(1f)) { Body(t("Play 프로텍트·검증이 꺼져 있습니다", "Play Protect / verifier is off"), true); Hint(t("눌러서 되돌리기", "Tap to restore")) } } }
+        Column(Modifier.weight(1f)) { Body(offText(), true); Hint(t("눌러서 되돌리기", "Tap to restore")) } } }
 }
 
 @Composable
