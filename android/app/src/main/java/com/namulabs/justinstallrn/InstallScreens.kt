@@ -4,6 +4,9 @@ package com.namulabs.justinstallrn
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -60,12 +63,24 @@ private fun QueueSection() = NowSection(t("설치 줄", "Queue"), t("${Jobs.list
     if (Once.on && Jobs.running) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(Icons.Outlined.Wifi, null, Modifier.size(18.dp), tint = l.warn); Hint(t("설치하는 동안 무선 디버깅이 켜져 있습니다. 끝나면 끕니다.", "Wireless debugging is on while installing. It goes off when done.")) }
     Jobs.list.forEach { j ->
         RowItem({ when (j.state) { Job.St.DONE -> Icon(Icons.Outlined.CheckCircle, t("끝남", "Done"), tint = l.good); Job.St.FAIL -> Icon(Icons.Outlined.ErrorOutline, t("실패", "Failed"), tint = l.danger); Job.St.WORK -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp); else -> Icon(Icons.Outlined.Schedule, t("기다림", "Waiting"), tint = l.sub) } }, "${j.label} ${j.version}",
-            when (j.state) { Job.St.WAIT -> t("차례를 기다리는 중", "Waiting its turn"); Job.St.WORK -> if (Asking.waiting) t("Android 창의 답을 기다리는 중. Play 프로텍트가 검사를 물으면 그 창에도 답해 주세요", "Waiting for your answer. If Play Protect asks about a scan, answer that window too") else j.step; Job.St.DONE -> j.text.ifEmpty { t("설치했습니다", "Installed") }; Job.St.FAIL -> j.text }, null) { if (j.state == Job.St.DONE) ctx.packageManager.getLaunchIntentForPackage(j.pkg)?.let { i -> NowBtn(t("열기", "Open"), kind = Kind.QUIET) { ctx.startActivity(i) } } }
+            when (j.state) { Job.St.WAIT -> t("차례를 기다리는 중", "Waiting its turn"); Job.St.WORK -> if (Asking.waiting) t("Android 창의 답을 기다리는 중. Play 프로텍트가 검사를 물으면 그 창에도 답해 주세요", "Waiting for your answer. If Play Protect asks about a scan, answer that window too") else j.step; Job.St.DONE -> j.text.ifEmpty { t("설치했습니다", "Installed") }; Job.St.FAIL -> j.text }, null, if (j.state == Job.St.FAIL) 20 else 3) { if (j.state == Job.St.DONE) ctx.packageManager.getLaunchIntentForPackage(j.pkg)?.let { i -> NowBtn(t("열기", "Open"), kind = Kind.QUIET) { ctx.startActivity(i) } } }
+        if (j.refused) RefusedRow(j)
         if (j.state == Job.St.WORK && j.progress != null) NowProgress(j.progress)
         if (j.state == Job.St.WORK && Asking.waiting) Buttons { NowBtn(t("확인 창 다시 열기", "Show the question again")) { Asking.again() }; NowBtn(t("이 설치 그만두기", "Give up on this one"), kind = Kind.QUIET) { SessionWay.giveUp() } }
         else if (j.state == Job.St.WORK && j.canStop) NowBtn(t("그만두기", "Stop"), kind = Kind.QUIET) { j.stop = true }
     }
     Buttons { if (Jobs.list.any { it.state == Job.St.WAIT }) NowBtn(t("기다리는 것 빼기", "Drop waiting ones")) { Jobs.cancelWaiting() }; if (Jobs.list.any { !it.live }) NowBtn(t("끝난 것 치우기", "Clear finished"), kind = Kind.QUIET) { Jobs.clear() } }
+}
+
+/** 개발자 확인에 막힌 앱: 지금 쓸 수 있는 길마다 단추 하나, 없으면 준비하는 법 */
+@Composable
+private fun RefusedRow(j: Job) {
+    var how by remember { mutableStateOf(false) }; Ways.tick; val ways = Ways.unchecked()
+    Hint(if (ways.isEmpty()) t("검사받지 않는 방법으로 설치할 수 있지만, 아직 준비된 것이 없습니다.", "It can be installed in a way that isn't checked, but none is set up yet.") else t("아래 방법은 개발자 확인을 거치지 않습니다. 서명과 권한을 보고 믿을 수 있을 때만 누르세요.", "These ways skip developer verification. Only continue if you checked the signer and permissions and trust the app."))
+    Buttons { ways.forEach { w -> NowBtn(when (w) { Way.ADB -> t("무선 디버깅으로 설치", "Install with wireless debugging"); Way.SHIZUKU -> t("Shizuku 로 설치", "Install with Shizuku"); else -> t("루트로 설치", "Install as root") }) { Jobs.again(j, w) } }; if (ways.isEmpty()) NowBtn(t("준비하는 법", "How to set it up")) { how = true } }
+    if (how) Ask(t("무선 디버깅 준비하기", "Set up wireless debugging"), { how = false }, { NowBtn(t("닫기", "Close"), kind = Kind.QUIET) { how = false }; NowBtn(t("설정으로 가기", "Go to Settings"), kind = Kind.FILL) { how = false; Nav.tab = "settings" } }) {
+        Body(t("1. 폰을 Wi-Fi 에 연결합니다.", "1. Connect the phone to Wi-Fi.")); Body(t("2. 설정의 '무선 디버깅'에서 '코드로 짝짓기'를 누르고 안내를 따릅니다. 한 번만 하면 됩니다.", "2. In Settings, under 'Wireless debugging', tap 'Pair with a code' and follow the steps. You only do this once."))
+        Body(t("3. 이 화면으로 돌아와 '무선 디버깅으로 설치'를 누릅니다.", "3. Come back here and tap 'Install with wireless debugging'.")); Hint(t("Android 11 이상에서 됩니다. Shizuku 나 루트를 쓰신다면 설정의 '설치하는 길'에서 허용해 주세요.", "Needs Android 11 or newer. If you use Shizuku or root, allow it in Settings under 'How it installs'.")) }
 }
 
 @Composable
@@ -80,12 +95,21 @@ private fun FoundScreen(found: List<Flow.Found>) {
 @Composable
 private fun ManyScreen() {
     val l = Flow.opened; var on by remember(l) { mutableStateOf(l.filter { o -> o.issues().none { it.level == Issue.Level.STOP } }.map { it.pack.pkg }.toSet()) }
-    NowPage(t("앱 ${l.size}개", "${l.size} apps"), t("설치할 것을 고르세요. 눌러서 옵션을 따로 정할 수 있습니다.", "Pick what to install. Tap one to set its options."), onBack = { Flow.close() }, full = true, dock = { NowDock(t("${on.size}개 고름", "${on.size} picked")) { NowBtn(t("차례로 설치", "Install in order"), kind = Kind.FILL, enabled = on.isNotEmpty()) { Jobs.add(*l.filter { it.pack.pkg in on }.map { it.job() }.toTypedArray()); Flow.close() } } }) {
+    NowPage(t("앱 ${l.size}개", "${l.size} apps"), t("서명과 권한을 확인하고 설치할 것을 고르세요. 앱을 누르면 자세히 볼 수 있습니다.", "Check the signer and permissions, then pick what to install. Tap an app for details."), onBack = { Flow.close() }, full = true, dock = { NowDock(t("${on.size}개 고름", "${on.size} picked")) { NowBtn(t("차례로 설치", "Install in order"), kind = Kind.FILL, enabled = on.isNotEmpty()) { Jobs.add(*l.filter { it.pack.pkg in on }.map { it.job() }.toTypedArray()); Flow.close() } } }) {
         LazyColumn(Modifier.nowColumn(), contentPadding = PaddingValues(16.dp)) { items(l, { it.pack.pkg }) { o ->
             val stop = o.issues().firstOrNull { it.level == Issue.Level.STOP }
-            Row(verticalAlignment = Alignment.CenterVertically) { NowCheck(o.pack.pkg in on, { x -> on = if (x) on + o.pack.pkg else on - o.pack.pkg }, enabled = stop == null); Box(Modifier.weight(1f)) { RowItem({ AppIcon(o.icon, 40.dp) }, o.label, stop?.let { t(it.ko, it.en) } ?: (versions(o) + " · " + sizeText(o.pack.size)), { Flow.current = o }) } } } }
+            Row(verticalAlignment = Alignment.Top) { NowCheck(o.pack.pkg in on, { x -> on = if (x) on + o.pack.pkg else on - o.pack.pkg }, enabled = stop == null)
+                Column(Modifier.weight(1f).clip(LocalLook.current.btn).clickable { Flow.current = o }.padding(4.dp, 6.dp, 4.dp, 12.dp), Arrangement.spacedBy(3.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { AppIcon(o.icon, 40.dp); Column(Modifier.weight(1f)) { Body(o.label, true); Hint(versions(o) + " · " + sizeText(o.pack.size)) } }
+                    if (stop != null) Text(t(stop.ko, stop.en), color = LocalLook.current.danger, fontSize = 13.sp); Hint(signerLine(o)); Hint(permLine(o)) } } } }
     }
 }
+/** 누가 서명했는지, 깔린 앱과 같은지 */
+private fun signerLine(o: Opened): String = if (!o.signed.ok) t("서명을 확인하지 못했습니다", "The signature couldn't be verified") else t("서명: ", "Signer: ") + (o.signed.names.firstOrNull()?.let { Regex("CN=([^,]+)").find(it)?.groupValues?.get(1) ?: it }?.takeIf { it.isNotBlank() } ?: o.signed.ids.firstOrNull()?.take(16) ?: "-") + (o.now?.let { if (it.signers.intersect(o.signed.ids).isNotEmpty()) t(" (깔린 앱과 같음)", " (same as the installed app)") else t(" (깔린 앱과 다름)", " (differs from the installed app)") } ?: "")
+/** 업데이트면 새로 늘어난 권한, 처음 까는 앱이면 눈여겨볼 권한 */
+private fun permLine(o: Opened): String { val now = o.now != null; val l = o.pack.permissionsOn(android.os.Build.VERSION.SDK_INT).filter { if (now) it !in o.nowPerms else Perms.of(it)?.danger == true }; val hot = l.mapNotNull { n -> Perms.of(n)?.takeIf { it.danger }?.let { t(it.ko, it.en) } }
+    if (l.isEmpty()) return if (now) t("새로 늘어난 권한 없음", "No new permissions") else t("눈여겨볼 권한 없음", "No permissions worth a look")
+    return (if (now) t("새로 늘어난 권한 ${l.size}개", "${l.size} new permissions") else t("눈여겨볼 권한 ${l.size}개", "${l.size} permissions worth a look")) + if (hot.isEmpty()) "" else ": " + hot.joinToString(", ") }
 private fun versions(o: Opened) = if (o.now == null) o.pack.main.version + t(" · 새로 설치", " · new") else if (o.now.code == o.pack.main.code) o.pack.main.version + t(" · 같은 버전", " · same version") else "${o.now.version} → ${o.pack.main.version}"
 
 @Composable
@@ -117,7 +141,7 @@ private fun partName(a: Apk): String { val p = a.part; val of = if (p.of.isNotEm
 
 @Composable
 private fun PermSection(o: Opened) {
-    var all by remember { mutableStateOf(false) }; val l = o.pack.permissions; val hot = l.filter { Perms.of(it)?.danger == true }; val new = if (o.now != null) l.filter { it !in o.nowPerms }.toSet() else emptySet()
+    var all by remember { mutableStateOf(false) }; val l = o.pack.permissionsOn(android.os.Build.VERSION.SDK_INT); val hot = l.filter { Perms.of(it)?.danger == true }; val new = if (o.now != null) l.filter { it !in o.nowPerms }.toSet() else emptySet()
     NowSection(t("권한", "Permissions"), if (l.isEmpty()) t("아무 권한도 쓰지 않습니다.", "It asks for nothing.") else t("${l.size}개 가운데 눈여겨볼 것 ${hot.size}개", "${l.size} in all, ${hot.size} worth a look") + if (new.isNotEmpty()) t(" · 깔린 앱보다 ${new.size}개 늘어남", " · ${new.size} more than the installed app") else "") {
         (if (all) hot + (l - hot.toSet()) else hot).forEach { n -> val p = Perms.of(n); Column(Modifier.padding(vertical = 3.dp)) { Body((p?.let { t(it.ko, it.en) } ?: Perms.short(n)) + if (n in new) t("  · 새로 늘어남", "  · new") else ""); Hint(n) } }
         if (l.size > hot.size) NowBtn(if (all) t("줄여 보기", "Show fewer") else t("나머지도 보기", "Show the rest"), kind = Kind.QUIET) { all = !all }

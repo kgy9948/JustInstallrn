@@ -62,8 +62,8 @@ private fun KeptRow(k: Kept, installed: Long?) { var menu by remember { mutableS
 fun VaultScreen() {
     var making by remember { mutableStateOf(false) }; val by = Vault.items.groupBy { it.pkg }; val now by produceState<Map<String, Long>>(emptyMap(), Vault.items, Ways.tick) { value = withContext(Dispatchers.IO) { by.keys.mapNotNull { p -> Installed.info(p)?.let { p to Installed.code(it) } }.toMap() } }
     NowPage(t("보관함", "Vault"), if (by.isEmpty()) t("아직 보관한 앱이 없습니다.", "Nothing kept yet.") else t("앱 ${by.size}개의 버전 ${Vault.items.size}개, ${sizeText(Vault.size)} 를 씁니다.", "${Vault.items.size} versions of ${by.size} apps, using ${sizeText(Vault.size)}.")) {
-        NowSection(t("설치 세트", "Install sets"), t("보관한 앱을 묶어 두었다가 한 번에 차례로 설치합니다.", "Group kept apps and install them all in one go.")) {
-            Vault.sets.forEach { s -> RowItem({ Icon(Icons.Outlined.Layers, null, tint = LocalLook.current.sub) }, s.name, s.refs.mapNotNull { Vault.find(it)?.label }.joinToString(), null) { NowBtn(t("설치", "Install")) { Jobs.add(*s.refs.mapNotNull(Vault::find).map(::keptJob).toTypedArray()); Nav.tab = "install" }; IconButton({ Vault.deleteSet(s) }) { Icon(Icons.Outlined.Close, t("세트 없애기", "Drop the set")) } } }
+        NowSection(t("설치 세트", "Install sets"), t("보관한 앱을 묶어 두고 한 번에 설치합니다. 설치하기 전에 앱마다 서명과 권한을 먼저 보여 드립니다.", "Group kept apps and install them in one go. You see each app's signer and permissions first.")) {
+            Vault.sets.forEach { s -> RowItem({ Icon(Icons.Outlined.Layers, null, tint = LocalLook.current.sub) }, s.name, s.refs.mapNotNull { Vault.find(it)?.label }.joinToString(), null) { NowBtn(t("열기", "Open")) { Flow.openSet(s); Nav.tab = "install" }; IconButton({ Vault.deleteSet(s) }) { Icon(Icons.Outlined.Close, t("세트 없애기", "Drop the set")) } } }
             NowBtn(t("세트 만들기", "Make a set"), icon = Icons.Outlined.Add, enabled = by.isNotEmpty()) { making = true } }
         BeforeRulesSection()
         if (by.isEmpty()) NowEmpty(t("'앱' 에서 고른 앱의 지금 버전을 보관할 수 있습니다. 업데이트할 때는 옛 버전을 알아서 넣어 둡니다.", "Keep an app's current version from 'Apps'. Updates put the old version here by themselves."), t("앱 고르기", "Choose apps")) { Nav.tab = "apps" }
@@ -73,7 +73,6 @@ fun VaultScreen() {
         Ask(t("설치 세트 만들기", "Make an install set"), { making = false }, { NowBtn(t("그만두기", "Cancel"), kind = Kind.QUIET) { making = false }; NowBtn(t("만들기", "Make it"), kind = Kind.FILL, enabled = name.isNotBlank() && on.isNotEmpty()) { Vault.saveSet(name.trim(), Vault.items.map { it.ref }.filter { it in on }); making = false } }) {
             NowField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), label = { Text(t("세트 이름", "Set name")) }, singleLine = true); by.values.forEach { l -> l.forEach { k -> Tick("${k.label} ${k.version}", null, k.ref in on) { x -> on = (on - l.map { it.ref }.toSet()) + if (x) setOf(k.ref) else emptySet() } } } } }
 }
-fun keptJob(k: Kept) = Job(k.label, k.pkg, k.version, Ways.now(), Prefs.opts) { val p = Vault.pack(k); p to p.splits.map { it.split!! }.toSet() }
 
 /** 규칙이 바뀌기 전에 — 스토어에서 받지 않은 앱을 한꺼번에 보관 */
 @Composable

@@ -1,5 +1,25 @@
 # JustInstallrn
 
+## 0.10.3 (2026-12-27)
+- **개발자 확인에 막히면 그대로 알려 드립니다.** 전에는 'Play 프로텍트가 막음'으로 잘못 나왔습니다. 인터넷이 없어서 확인하지 못한 경우와 까닭을 알 수 없는 경우도 따로 알려 드립니다
+- **막힌 앱을 한 번 눌러 이어서 설치.** 무선 디버깅, Shizuku, 루트 가운데 준비된 방법마다 단추가 나오고, 없으면 준비하는 법을 보여 줍니다
+- **'막히면 검사받지 않는 길로 알아서' 설정을 없앴습니다.** Android 는 앱을 막을 때마다 창을 띄우는데, 그 창에서 직접 취소하신 것과 가릴 수 없기 때문입니다. 이제 다른 방법으로 넘어가는 일은 직접 누르셨을 때만 일어납니다
+- **설치 세트와 여러 앱**: 설치하기 전에 앱마다 서명, 버전, 새로 늘어난 권한을 한 화면에 보여 줍니다
+- 위험한 설정의 확인 문장은 붙여 넣을 수 없고 직접 입력해야 합니다
+- Android 의 고급 절차 화면을 바로 엽니다. 그런 화면이 없는 폰에서는 어디에 있는지 알려 드립니다
+- 같은 버전인데도 권한이 늘었다고 나오던 것, 긴 실패 설명이 잘리던 것을 고쳤습니다
+- 앱과 설명서의 글을 읽기 쉽게 다듬고, 앱 페이지를 새로 만들었습니다
+
+---
+- **A refusal by developer verification is named as that.** It used to say "Blocked by Play Protect". A missing internet connection and an unknown reason are told apart too
+- **Carry on with one tap.** A blocked app shows a button for each way that is ready (wireless debugging, Shizuku, root), or how to set one up
+- **Removed the setting "Always take the unchecked way when blocked".** Android shows a window for every refusal, and the app cannot tell that apart from you cancelling in it. Another way is now only used when you tap it
+- **Install sets and several apps**: signer, version and new permissions of every app on one screen before installing
+- The sentence for the risky settings can't be pasted any more; it has to be typed
+- Opens Android's advanced flow directly, or says where to find it
+- Fixed: "new permissions" shown for the very same version, and long failure texts being cut off
+- Clearer wording in the app and the guide, and a new app page
+
 ## 0.10.2 (2026-12-27)
 - **고침: 꺼 둔 '시스템 개발자 검증 서비스'를 앱에서 다시 켤 수 없던 문제.** 0.10.0 과 0.10.1 에서 껐다면 새 버전을 처음 열 때 알아보고 띠로 알려 드립니다. '모두 되돌리기'를 누르면 도로 켜집니다. 켤 때는 무선 디버깅, Shizuku, 루트 가운데 하나가 필요합니다
 - 무선 디버깅으로 이 스위치를 누르면 앱이 꺼지던 문제도 고쳤습니다

@@ -62,8 +62,6 @@ object Prefs {
     var once by mutableStateOf(false); private set
     var onceAsked = false; private set
     var keepOn by mutableStateOf(false); private set
-    /** 막히면 검사받지 않는 길로 알아서 */
-    var alwaysUnchecked by mutableStateOf(false); private set
     /** 첫 화면의 개발자 확인 띠를 닫았는지 */
     var noticeClosed by mutableStateOf(false); private set
 
@@ -73,7 +71,7 @@ object Prefs {
         // 0.9.0 에서는 권한이 있으면 곧 실험실 스위치를 켠 것이었음
         once = p.getBoolean("once", false); onceAsked = p.getBoolean("once.asked", false); keepOn = p.getBoolean("keepOn", !once && c.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == android.content.pm.PackageManager.PERMISSION_GRANTED)
         opts = Opts(verify = p.getBoolean("o.verify", true), compile = p.getBoolean("o.compile", false), open = p.getBoolean("o.open", false), keepOld = p.getBoolean("o.keepOld", true))
-        alwaysUnchecked = p.getBoolean("unchecked", false); noticeClosed = p.getBoolean("noticeClosed", false)
+        noticeClosed = p.getBoolean("noticeClosed", false)
     }
     fun saveLang(v: String) { lang = v; p.edit().putString("lang", v).apply() }
     fun saveWay(v: String) { way = v; p.edit().putString("way", v).apply() }
@@ -86,7 +84,6 @@ object Prefs {
     fun saveKeepOn(v: Boolean) { ui { keepOn = v }; Adb.me.autoEnable = v; p.edit().putBoolean("keepOn", v).commit() }
     fun askedOnce() { onceAsked = true; p.edit().putBoolean("once.asked", true).apply() }
     fun doneSetup() { setupDone = true; p.edit().putBoolean("setup.done", true).apply() }
-    fun saveAlwaysUnchecked(v: Boolean) { alwaysUnchecked = v; p.edit().putBoolean("unchecked", v).apply() }
     fun closeNotice() { noticeClosed = true; p.edit().putBoolean("noticeClosed", true).apply() }
 }
 

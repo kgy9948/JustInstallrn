@@ -85,11 +85,10 @@ object Reasons {
         "DUPLICATE_PERMISSION" to ("다른 앱이 같은 권한을 먼저 만들어 두었습니다" to "Another app already defines the same permission"),
         "NO_CERTIFICATES" to ("서명이 없거나 깨졌습니다" to "The signature is missing or broken"), "INVALID_APK" to ("앱 파일이 깨졌거나 조각의 버전이 서로 다릅니다" to "The file is damaged, or its parts are from different versions"), "BAD_SIGNATURE" to ("앱 파일이 깨졌습니다" to "The file is damaged"), "PARSE_FAILED" to ("Android 가 앱 파일을 읽지 못했습니다" to "Android couldn't read this app file"),
         "VERIFICATION" to ("Play 프로텍트나 다른 검사가 막았습니다" to "Blocked by Play Protect or another checker"), "USER_RESTRICTED" to ("이 폰의 설정이 설치를 막습니다. 샤오미 등은 개발자 옵션의 'USB 를 통해 설치' 도 켜야 합니다" to "A setting on this phone blocks installs. Some brands also need 'Install via USB' in Developer options"),
-        "DEV_VERIFICATION" to ("Google 의 개발자 확인에 막혔습니다. 검사받지 않는 길(무선 디버깅·Shizuku·루트)이나 고급 절차로 설치하세요" to "Blocked by Google's developer verification. Install over an unchecked way (wireless debugging, Shizuku, root) or the advanced flow"),
         "ABORTED" to ("설치를 그만두었습니다" to "The install was cancelled"), "BLOCKED" to ("시스템이 설치를 막았습니다" to "The system blocked the install"), "MISSING_SHARED_LIBRARY" to ("이 폰에 없는 라이브러리가 필요한 앱입니다" to "Needs a library this phone doesn't have"),
         "DELETE_FAILED_DEVICE_POLICY_MANAGER" to ("기기 관리자 앱이라 지울 수 없습니다. 설정 › 보안에서 먼저 해제하세요" to "It's a device admin app. Turn that off in Settings first"), "DELETE_FAILED" to ("Android 가 지우지 못했습니다" to "Android couldn't remove it"),
     )
-    fun of(raw: String): Pair<String, String> = MAP.find { it.first in raw }?.second ?: if (SPACE.containsMatchIn(raw)) of("INSUFFICIENT_STORAGE") else clean(raw).let { m -> if (m.isEmpty()) "Android 가 설치를 거절했습니다" to "Android refused the install" else "Android 가 설치를 거절했습니다: $m" to "Android refused the install: $m" }
+    fun of(raw: String): Pair<String, String> = Verdict.text(raw) ?: MAP.find { it.first in raw }?.second ?: if (SPACE.containsMatchIn(raw)) of("INSUFFICIENT_STORAGE") else clean(raw).let { m -> if (m.isEmpty()) "Android 가 설치를 거절했습니다" to "Android refused the install" else "Android 가 설치를 거절했습니다: $m" to "Android refused the install: $m" }
     /** 자리가 모자랄 때 Android 가 코드 없이 주는 글들 */
     private val SPACE = Regex("not enough space|no space left|ENOSPC|allocatable|insufficient storage", RegexOption.IGNORE_CASE)
     /** 모르는 이유는 시스템이 준 글의 첫 줄을 그대로 덧붙임 */

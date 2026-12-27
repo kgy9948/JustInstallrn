@@ -18,7 +18,7 @@ class Comp(val kind: String, val name: String, val exported: Boolean?)
 /** APK 파일 하나에서 읽은 것 */
 class Apk(
     val file: File, val pkg: String, val split: String?, val code: Long, val version: String, val min: Int, val target: Int, val label: String?, val debuggable: Boolean, val testOnly: Boolean,
-    val feature: Boolean, val needsSplits: Boolean, val permissions: List<String>, val comps: List<Comp>, val abis: List<String>, val sharedUser: String?, val coreApp: Boolean, val size: Long = file.length(),
+    val feature: Boolean, val needsSplits: Boolean, val permissions: List<String>, val comps: List<Comp>, val abis: List<String>, val sharedUser: String?, val coreApp: Boolean, val size: Long = file.length(), /** 이 Android 까지만 쓰는 권한 (maxSdkVersion) */ val ends: Map<String, Int> = emptyMap(),
 ) {
     val base get() = split == null
     val part: Part by lazy { Part.of(split, abis) }
@@ -50,6 +50,8 @@ class Pack(val name: String, val apks: List<Apk>, val obbs: List<Obb> = emptyLis
     val splits get() = apks.filter { !it.base }
     val size get() = apks.sumOf { it.size } + obbs.sumOf { it.size }
     val permissions get() = apks.flatMap { it.permissions }.distinct()
+    /** 이 폰에서 정말 쓰는 권한. 깔린 앱과 견줄 때는 Android 도 빼고 알려 주므로 똑같이 뺌 */
+    fun permissionsOn(sdk: Int) = apks.flatMap { a -> a.permissions.filter { (a.ends[it] ?: Int.MAX_VALUE) >= sdk } }.distinct()
     val abis get() = apks.flatMap { it.abis }.distinct()
     fun chosen(names: Set<String>) = apks.filter { it.base || it.split in names }
 }
@@ -86,7 +88,7 @@ object Packs {
         return Apk(f, pkg, split, code, root.s("versionName") ?: "", min, sdk?.n("targetSdkVersion") ?: min, app?.a("label")?.takeIf { it.valueType == ValueType.STRING }?.valueAsString,
             app?.b("debuggable") ?: false, app?.b("testOnly") ?: false, root.b("isFeatureSplit") ?: false, (app?.b("isSplitRequired") ?: root.b("isSplitRequired") ?: false) || root.s("requiredSplitTypes")?.isNotEmpty() == true,
             root.getElements("uses-permission").asSequence().map { it as ResXmlElement }.plus(root.getElements("uses-permission-sdk-23").asSequence().map { it as ResXmlElement }).mapNotNull { it.s("name") }.distinct().toList(),
-            comps, abis, root.s("sharedUserId"), root.b("coreApp") ?: false)
+            comps, abis, root.s("sharedUserId"), root.b("coreApp") ?: false, ends = root.getElements("uses-permission").asSequence().map { it as ResXmlElement }.mapNotNull { e -> e.s("name")?.let { n -> e.n("maxSdkVersion")?.let { n to it } } }.toMap())
     }
     val COMPS = setOf("activity", "activity-alias", "service", "receiver", "provider")
     fun full(pkg: String, n: String) = if (n.startsWith(".")) pkg + n else if ('.' !in n) "$pkg.$n" else n

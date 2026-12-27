@@ -51,7 +51,7 @@ object Flow {
     fun cancel() { turn++; busy = null }
     fun close() { current = null; editing = false; opened = emptyList(); found = null; tidy() }
     /** 풀어 둔 임시 파일 치우기 (쓰는 곳이 없을 때만) */
-    fun tidy() { if (Jobs.running || opened.isNotEmpty() || busy != null) return; val l = File(App.ctx.cacheDir, "work").listFiles() ?: return; bg { l.forEach { it.deleteRecursively() } } }
+    fun tidy() { if (Jobs.running || Jobs.list.any { it.refused } || opened.isNotEmpty() || busy != null) return; val l = File(App.ctx.cacheDir, "work").listFiles() ?: return; bg { l.forEach { it.deleteRecursively() } } }
     fun back() { if (editing) editing = false else if (opened.size > 1 && current != null) current = null else close() }
 
     fun open(uris: List<Uri>) { if (uris.isEmpty()) return; go(t("앱 파일을 읽는 중", "Reading the app file")) { n ->
@@ -61,6 +61,11 @@ object Flow {
             (App.ctx.contentResolver.openInputStream(u) ?: throw Say("파일을 열 수 없습니다: $name", "Can't open the file: $name")).use { s -> f.outputStream().use { o -> val b = ByteArray(1 shl 17); while (true) { if (n != turn) return@go; val k = s.read(b); if (k < 0) break; o.write(b, 0, k); done += k; if (need > 0) set(n, done / need.toFloat() * .5f) } } }; files += f }
         finish(n, files, names, dir, uris) } }
     fun openKept(k: Kept) = go(t("보관한 앱을 여는 중", "Opening the kept app")) { n -> show(n, listOf(look(Vault.pack(k), emptyList()))) }
+    /** 설치 세트: 묶인 앱을 모두 열어 서명 · 버전 · 권한을 보여 주고, 고른 것만 설치 */
+    fun openSet(s: AppSet) = go(t("설치 세트를 여는 중", "Opening the set")) { n -> val bad = ArrayList<String>()
+        val l = s.refs.mapNotNull { Vault.find(it) }.mapIndexedNotNull { i, k -> set(n, i / s.refs.size.toFloat()); runCatching { look(Vault.pack(k), emptyList()) }.onFailure { Log.e("set", it); bad += k.label }.getOrNull() }
+        val gone = s.refs.size - l.size - bad.size; if (l.isEmpty()) throw Say("이 세트의 앱을 하나도 열 수 없습니다", "None of the apps in this set can be opened"); show(n, l)
+        if (bad.isNotEmpty() || gone > 0) ui { error = t("열지 못한 앱: ", "Couldn't open: ") + (bad + if (gone > 0) listOf(t("보관함에서 지워진 것 ${gone}개", "$gone deleted from the vault")) else emptyList()).joinToString() } }
     private fun set(n: Int, f: Float) = ui { if (n == turn) progress = f }
     private fun finish(n: Int, files: List<File>, names: Map<File, String>, dir: File, src: List<Uri>) { val l = Packs.open(files, dir, Build.VERSION.SDK_INT, names) { set(n, .5f + it * .4f) }; show(n, l.map { look(it, if (l.size == 1) src else emptyList()) }) }
     private fun show(n: Int, l: List<Opened>) = ui { if (n == turn) { opened = l; current = l.singleOrNull(); editing = false; found = null } }

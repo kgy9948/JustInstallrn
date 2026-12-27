@@ -24,7 +24,7 @@ class RiskCore(private val p: RiskPhone) {
         private val NAME = Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
         /** 검증 서비스와 상관없는 것이 분명한 실패. 나머지는 상관이 있을 수 있음 */
         private val OTHER = listOf("ABORTED", "TIMEOUT", "NO_SOURCE", "UPDATE_INCOMPATIBLE", "SHARED_USER", "DOWNGRADE", "INSUFFICIENT_STORAGE", "NO_MATCHING_ABIS", "OLDER_SDK", "DEPRECATED_SDK", "TEST_ONLY", "MISSING_SPLIT", "CONFLICTING_PROVIDER", "DUPLICATE_PERMISSION", "NO_CERTIFICATES", "INVALID_APK", "BAD_SIGNATURE", "MISSING_SHARED_LIBRARY", "PARSE_FAILED")
-        fun maybeVerifier(raw: String) = raw.startsWith("DEV_VERIFICATION") || OTHER.none { it in raw }
+        fun maybeVerifier(raw: String) = Verdict.reason(raw) != null || OTHER.none { it in raw }
     }
     /** 적어 둔 이름, 없으면(0.10.1 이전) 지금 폰에서 찾은 것 — 꺼져 있는 것 먼저 */
     fun pkg(): String? { val v = p.verifiers(); return p.read("verPkg")?.takeIf { p.enabled(it) != null } ?: v.entries.firstOrNull { !it.value }?.key ?: v.keys.firstOrNull() }

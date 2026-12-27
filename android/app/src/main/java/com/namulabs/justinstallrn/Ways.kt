@@ -39,6 +39,8 @@ object Ways {
     fun name(w: Way) = when (w) { Way.NORMAL -> t("일반 설치", "Normal install"); Way.ADB -> t("무선 디버깅", "Wireless debugging"); Way.SHIZUKU -> "Shizuku"; Way.ROOT -> t("루트", "Root") }
     /** 지금 바로 쓸 수 있는지 (연결을 새로 하지는 않음) */
     fun ready(w: Way): Boolean = when (w) { Way.NORMAL -> true; Way.ADB -> Adb.connected || (Adb.me.paired && (Adb.me.enabled != false || (Once.wanted && Once.wifi()))); Way.SHIZUKU -> shizuku() == Shi.READY; Way.ROOT -> rootOk }
+    /** 검사받지 않는 길 가운데 지금 쓸 수 있는 것 */
+    fun unchecked() = listOf(Way.ROOT, Way.SHIZUKU, Way.ADB).filter { ready(it) }
     /** 설정한 길, 자동이면 되는 것 중 가장 많은 것을 할 수 있는 길 */
     fun now(): Way { tick; val w = when (Prefs.way) { "normal" -> Way.NORMAL; "adb" -> Way.ADB; "shizuku" -> Way.SHIZUKU; "root" -> Way.ROOT; else -> null }; return if (w != null && ready(w)) w else if (w != null) Way.NORMAL else listOf(Way.ROOT, Way.SHIZUKU, Way.ADB).firstOrNull { ready(it) } ?: Way.NORMAL }
     /** 업무 프로필 · 듀얼 앱 · 보안 폴더 안에서 켜졌으면 설치하지 않음 (기본 사용자에게만 설치) */
@@ -115,7 +117,7 @@ object ShellWay {
 object SessionWay {
     /** 앱이 꺼지는 바람에 주인이 없어진 옛 세션 치우기 (공간을 차지함). 방금 것은 확인 창이 아직 떠 있을 수 있어 둠: 답하면 설치되고 기록에 남음 */
     fun tidy() { val pi = App.ctx.packageManager.packageInstaller; val old = runCatching { pi.mySessions }.getOrNull() ?: return; bg { val now = System.currentTimeMillis(); old.forEach { s -> if (!wait.containsKey(s.sessionId) && (Build.VERSION.SDK_INT < 30 || now - s.createdMillis > 15 * 60_000)) runCatching { pi.abandonSession(s.sessionId) } } } }
-    private class Ev(val status: Int, val msg: String, val ask: Intent?, val dv: Int = -1)
+    private class Ev(val status: Int, val msg: String, val ask: Intent?, val dv: Int? = null)
     private val wait = ConcurrentHashMap<Int, LinkedBlockingQueue<Ev>>()
     const val ACT = "com.namulabs.justinstallrn.SESSION"
 
@@ -142,19 +144,20 @@ object SessionWay {
     private fun sender(id: Int, name: String = "") = PendingIntent.getBroadcast(App.ctx, id, Intent(ACT).setClass(App.ctx, Receiver::class.java).putExtra("id", id).putExtra("name", name), PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0).intentSender
     /** 사용자에게 묻는 창이 뜨면 답을 기다림 (10분) */
     private fun follow(q: LinkedBlockingQueue<Ev>): Result {
+        var asked = false
         while (true) {
             val e = q.poll(10, TimeUnit.MINUTES) ?: run { Asking.done(); return Result(false, t("설치 창에서 답이 없어 그만두었습니다", "Stopped waiting: no answer in the install window"), "TIMEOUT") }
             when (e.status) {
-                PackageInstaller.STATUS_PENDING_USER_ACTION -> e.ask?.let { i -> Asking.confirm(i) }
+                PackageInstaller.STATUS_PENDING_USER_ACTION -> e.ask?.let { i -> if (i.action == Verdict.CONFIRM) asked = true; Asking.confirm(i) }
                 PackageInstaller.STATUS_SUCCESS -> { Asking.done(); return Result(true, "") }
-else -> { Asking.done(); if (e.dv >= 0) return Result(false, Reasons.of("DEV_VERIFICATION").t(), "DEV_VERIFICATION $e.dv"); val m = e.msg.ifEmpty { when (e.status) { PackageInstaller.STATUS_FAILURE_ABORTED -> "ABORTED"; PackageInstaller.STATUS_FAILURE_BLOCKED -> "BLOCKED"; PackageInstaller.STATUS_FAILURE_STORAGE -> "INSUFFICIENT_STORAGE"; PackageInstaller.STATUS_FAILURE_CONFLICT -> "UPDATE_INCOMPATIBLE"; PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "OLDER_SDK"; PackageInstaller.STATUS_FAILURE_INVALID -> "INVALID_APK"; else -> "" } }; return if (e.status == PackageInstaller.STATUS_FAILURE_ABORTED) Result(false, Reasons.of("ABORTED").t(), "ABORTED $m") else Result.fail(m) }
+                else -> { Asking.done(); Verdict.raw(e.status, e.dv, asked, e.msg)?.let { return Result.fail(it) }; val m = e.msg.ifEmpty { when (e.status) { PackageInstaller.STATUS_FAILURE_ABORTED -> "ABORTED"; PackageInstaller.STATUS_FAILURE_BLOCKED -> "BLOCKED"; PackageInstaller.STATUS_FAILURE_STORAGE -> "INSUFFICIENT_STORAGE"; PackageInstaller.STATUS_FAILURE_CONFLICT -> "UPDATE_INCOMPATIBLE"; PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "OLDER_SDK"; PackageInstaller.STATUS_FAILURE_INVALID -> "INVALID_APK"; else -> "" } }; return if (e.status == PackageInstaller.STATUS_FAILURE_ABORTED) Result(false, Reasons.of("ABORTED").t(), "ABORTED $m") else Result.fail(m) }
             }
         }
     }
     class Receiver : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             @Suppress("DEPRECATION") val ask = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) else i.getParcelableExtra(Intent.EXTRA_INTENT)
-            val st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE); val msg = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""; val dv = if (Build.VERSION.SDK_INT >= 36) i.getIntExtra(Policy.EXTRA_REASON, -1) else -1; Log.i("설치 창 답: $st ${msg.take(80)}${if (dv>=0) " dv=$dv" else ""}")
+            val st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE); val msg = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""; val dv = i.getIntExtra(Verdict.EXTRA, -1).takeIf { it >= 0 }; Log.i("설치 창 답: $st ${msg.take(80)} ${ask?.action ?: ""}${if (dv != null) " 개발자 확인 $dv" else ""}")
             val q = wait[i.getIntExtra("id", 0)]; if (q != null) { q.put(Ev(st, msg, ask, dv)); return }
             // 확인을 기다리는 사이 앱이 꺼졌다가 다시 켜짐: 기록에는 남김
             val name = i.getStringExtra("name") ?: ""; if (st == PackageInstaller.STATUS_SUCCESS && name.isNotEmpty()) { val pkg = i.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME) ?: ""; History.add(Event(System.currentTimeMillis(), "new", pkg, name, "", Installed.info(pkg)?.versionName ?: "", Way.NORMAL.name, true, t("앱이 꺼진 사이에 설치가 끝났습니다", "Finished while JustInstallrn was closed"), "", false)) }

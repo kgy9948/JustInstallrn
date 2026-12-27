@@ -31,6 +31,7 @@ class Job(val label: String, val pkg: String, val version: String, way: Way, val
     @Volatile var stop = false; /** 시험용: 단계마다 불림 */ var probe: ((String) -> Unit)? = null
     var canStop by mutableStateOf(true); internal set
     val live get() = state == St.WAIT || state == St.WORK
+    /** 개발자 확인에 막힘: 다른 길을 눌러 이어 갈 수 있음 (그때까지 파일을 남겨 둠) */ val refused get() = state == St.FAIL && way == Way.NORMAL && Verdict.refused(raw)
 }
 
 object Jobs {
@@ -41,7 +42,9 @@ object Jobs {
 
     fun add(vararg j: Job) = ui { list.addAll(j); WorkService.start(); synchronized(gate) { if (worker == null) worker = Thread(::loop, "installs").apply { start() } } }
     fun cancelWaiting() { list.removeAll { it.state == Job.St.WAIT } }
-    fun clear() { list.removeAll { !it.live } }
+    fun clear() { list.removeAll { !it.live }; Flow.tidy() }
+    /** 막힌 것을 고른 길로 다시 */
+    fun again(j: Job, w: Way) { list.remove(j); add(Job(j.label, j.pkg, j.version, w, j.opts, j.sources, j.plan, j.undoOf, j.load)) }
     private fun loop() {
         while (true) {
             val j = onUi { list.find { it.state == Job.St.WAIT }?.also { it.state = Job.St.WORK } }
@@ -73,7 +76,7 @@ object Jobs {
             // (줄에는 앞쪽만 보이므로 이 말을 먼저) 검증 서비스를 꺼 둔 채 설치가 막히면 그 때문일 수 있으니 도로 켬. 정말 켜졌을 때만 켰다고 말함
             if (!r.ok && Policy.verifierOff && RiskCore.maybeVerifier(r.raw)) { val why = Policy.verifierBack()
                 r = Result(false, (if (why == null) t("검증 서비스를 꺼 둔 탓일 수도 있어 도로 켰습니다. 다시 설치해 보세요.", "The verifier was off, which may be the reason, so it was turned back on. Try installing again.") else t("검증 서비스가 꺼져 있는 탓일 수도 있는데, 도로 켜지 못했습니다: ", "The verifier is off, which may be the reason, but it couldn't be turned back on: ") + why) + "\n" + r.text, r.raw) }
-            if (!r.ok && j.way == Way.NORMAL && "DEV_VERIFICATION" in r.raw && Prefs.alwaysUnchecked) { val w = Policy.shellWay(); if (w != null) { onUi { j.way = w }; step(t("검사받지 않는 길로 다시 설치하는 중", "Installing again over an unchecked way"), 0f); val r2 = ShellWay.install(Ways.shell(w), files, o, inherit) { step(t("설치하는 중", "Installing"), it) }; if (r2.ok) hold(); note(j, pkg, before, code, r2, kept); if (!r2.ok) return r2; } else { note(j, pkg, before, code, r, kept); return r } } else { if (r.ok) hold(); note(j, pkg, before, code, r, kept); if (!r.ok) return if (instead == null) r else Result(false, r.text + "\n" + instead, r.raw) }
+            if (r.ok) hold(); note(j, pkg, before, code, r, kept); if (!r.ok) return if (instead == null) r else Result(false, r.text + "\n" + instead, r.raw)
             step(t("마무리하는 중", "Finishing"))
             for (b in pack.obbs) try { obb(b) } catch (e: Exception) { try { ShellWay.obb(sh ?: throw e, b) } catch (x: Exception) { notes += t("추가 자료(OBB)는 넣지 못했습니다. 무선 디버깅이나 Shizuku 로 설치하면 됩니다: ${b.name}", "The extra data (OBB) couldn't be placed. It works with wireless debugging or Shizuku: ${b.name}") } }
             if (o.verify) { val p = Installed.info(pkg); val a = p?.applicationInfo; if (a == null || Installed.code(p) != code || (inherit == null && Packs.sha256(File(a.sourceDir)) != Packs.sha256(files[0]))) notes += t("깔린 앱이 파일과 다릅니다. 다시 설치해 보세요", "The installed app differs from the file. Try installing again") }

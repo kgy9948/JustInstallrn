@@ -4,9 +4,7 @@ package com.namulabs.justinstallrn
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.runtime.getValue
@@ -52,33 +50,24 @@ object Policy {
 
     fun ready(w: Way) = Ways.ready(w)
     fun anyShell() = ready(Way.ROOT) || ready(Way.SHIZUKU) || ready(Way.ADB)
-    /** 지금 바로 셸을 쓸 수 있는 길 (설치 안 막히게 할 때 · 위험한 설정에 씀). Once 를 건드리지 않음 */
-    fun shellWay(): Way? = listOf(Way.ROOT, Way.SHIZUKU, Way.ADB).firstOrNull { it != Way.ADB && ready(it) || (it == Way.ADB && Adb.connected) }
 
     fun facts(): List<Fact2> = buildList {
-        add(Fact2("이 폰의 Android", "This phone's Android", "Android " + (Build.VERSION.RELEASE ?: "?") + " · API $sdk", sdk >= 26))
+        add(Fact2("Android 버전", "This phone's Android", "Android " + (Build.VERSION.RELEASE ?: "?") + " · API $sdk", sdk >= 26))
         val v = verifierPkg()
         add(Fact2("개발자 검증 서비스", "Developer verifier service", if (v != null) (if (verifierOff) t("꺼져 있음 ($v)", "off ($v)") else t("켜져 있음 ($v)", "on ($v)")) else if (sdk >= 36) t("찾지 못함", "not found") else t("이 Android 에는 없음", "not on this Android"), v == null))
         val p = playProtect()
-        add(Fact2("Play 프로텍트 설치 검사 동의", "Play Protect install-scan consent", when (p) { true -> t("켜짐", "on"); false -> t("꺼짐", "off"); null -> t("알 수 없음", "can't tell") }, if (p == null) null else !p))
+        add(Fact2("Play 프로텍트 설치 검사", "Play Protect install-scan consent", when (p) { true -> t("켜짐", "on"); false -> t("꺼짐", "off"); null -> t("알 수 없음", "can't tell") }, if (p == null) null else !p))
         val co = country()
-        add(Fact2("이 폰의 나라 (SIM·로케일)", "This phone's country (SIM/locale)", (co ?: t("알 수 없음", "can't tell")) + (if (inFirstCountries() == true) t(" · 처음 시행 네 나라에 듦", " · one of the first four") else ""), null))
-        add(Fact2("설치가 막힐 만한 때인가", "Could the rule apply now?", t("시행 시작일(2026-09-30)은 지났습니다. 다만 참여 스토어로 받을 때만이고, 직접 설치·ADB 는 그대로입니다", "The start date (2026-09-30) has passed, but only for installs from participating stores; direct installs and ADB are unchanged"), null))
-        add(Fact2("막히지 않는 설치 길", "Ways that aren't checked", listOf(Way.ROOT to t("루트", "root"), Way.SHIZUKU to "Shizuku", Way.ADB to t("무선 디버깅", "wireless debugging")).filter { ready(it.first) }.joinToString(", ") { it.second }.ifEmpty { t("아직 준비 안 됨", "none ready yet") }, anyShell()))
+        add(Fact2("나라 (SIM 또는 언어 설정)", "This phone's country (SIM/locale)", (co ?: t("알 수 없음", "can't tell")) + (if (inFirstCountries() == true) t(" (먼저 시작한 네 나라 가운데 하나)", " · one of the first four") else ""), null))
+        add(Fact2("지금 막힐 수 있는지", "Could it block installs now?", t("지금은 참여하는 앱 스토어에서 받을 때만 막힐 수 있습니다. 직접 받은 앱과 ADB 설치에는 아직 적용되지 않습니다", "For now only installs from participating stores can be blocked. Apps you download yourself and ADB installs aren't affected yet"), null))
+        add(Fact2("검사받지 않는 방법", "Ways that aren't checked", listOf(Way.ROOT to t("루트", "root"), Way.SHIZUKU to "Shizuku", Way.ADB to t("무선 디버깅", "wireless debugging")).filter { ready(it.first) }.joinToString(", ") { it.second }.ifEmpty { t("아직 준비되지 않음", "none ready yet") }, anyShell()))
     }
 
-    /** 설치 결과 Intent 에서 개발자 확인 때문인지: 그 코드를 돌려줌 (없으면 null) */
-    fun failureReason(i: Intent): Int? = if (sdk >= 36 && i.hasExtra(EXTRA_REASON)) i.getIntExtra(EXTRA_REASON, -1).takeIf { it >= 0 } else null
-    const val EXTRA_REASON = "android.content.pm.extra.DEVELOPER_VERIFICATION_FAILURE_REASON"
-    fun reasonText(code: Int) = when (code) {
-        1 -> t("확인 서버에 닿지 못했습니다(네트워크).", "The verifier couldn't reach the network.")
-        2 -> t("개발자가 확인되지 않았다고 Google 이 판단했습니다.", "Google reported the developer as not verified.")
-        else -> t("개발자 확인이 끝나지 않았습니다.", "Developer verification didn't complete.")
-    }
-
-    // ── 고급 절차(advanced flow) · PC 로 설치하는 길 ──
-    fun openAdvancedFlow(ctx: Context) { for (a in listOf("android.settings.MANAGE_APP_ALL_SOURCES_SETTINGS", Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Settings.ACTION_SETTINGS))
-        if (runCatching { ctx.startActivity(Intent(a).let { if (a == Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES) it.setData(Uri.parse("package:" + ctx.packageName)) else it }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)) return }
+    // ── 고급 절차 · PC 로 설치 ──
+    /** 개발자 옵션 안의 'Apps from unverified developers' 화면. 검증 앱이 설정에 끼워 넣는 화면이라 그 표시로 찾음 (Android 17 에서 확인). 없으면 null */
+    fun advancedFlow(): Intent? = runCatching { val act = "com.android.settings.action.IA_SETTINGS"
+        c.packageManager.queryIntentActivities(Intent(act), PackageManager.GET_META_DATA).map { it.activityInfo }.firstOrNull { it.exported && it.permission == null && Installed.system(it.applicationInfo) && it.metaData?.getString("com.google.android.verifier.injected_settings_id") == "warn_mode" }?.let { Intent(act).setClassName(it.packageName, it.name) } }.getOrNull()
+    val devOptions get() = Adb.me.developerOptions
     fun pcCommand(file: String = "app.apk") = "adb install --user 0 \"$file\""
 
     // ── 위험한 설정 (셈은 core/RiskCore.kt): 셸을 쓰므로 모두 뒤에서 돌고, 끝나면 폰의 진짜 상태를 보여 줌 ──
