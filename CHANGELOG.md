@@ -1,5 +1,17 @@
 # JustInstallrn
 
+## 0.10.4 (2027-01-01)
+- **무선 디버깅으로 이 폰에 연결할 때의 보안을 손봤습니다.** 전에는 폰의 다른 앱이 무선 디버깅인 척 대답해도 JustInstallrn 이 알아채지 못할 수 있었습니다. 이제 무선 디버깅은 암호화된 연결만 받아들이고, 암호화 없이 대답하면 연결하지 않습니다
+- 정해진 모양의 확인 요청에만 답하고, 꾸며 낸 길이나 파일 이름을 받으면 연결을 끊습니다
+- 대답하지 않는 연결을 닫을 때 앱이 멈춰 기다리던 것을 고쳤습니다
+- 다시 짝짓지 않아도 됩니다
+
+---
+- **Safer connection to this phone over wireless debugging.** Another app on the phone could answer as if it were wireless debugging, and JustInstallrn might not have noticed. Wireless debugging is now only accepted encrypted; an answer without encryption is refused
+- Only a proper sign-in request is answered, and made-up lengths or file names end the connection
+- Closing a connection that no longer answers could make the app wait. Fixed
+- You don't need to pair again
+
 ## 0.10.3 (2026-12-27)
 - **개발자 확인에 막히면 그대로 알려 드립니다.** 전에는 'Play 프로텍트가 막음'으로 잘못 나왔습니다. 인터넷이 없어서 확인하지 못한 경우와 까닭을 알 수 없는 경우도 따로 알려 드립니다
 - **막힌 앱을 한 번 눌러 이어서 설치.** 무선 디버깅, Shizuku, 루트 가운데 준비된 방법마다 단추가 나오고, 없으면 준비하는 법을 보여 줍니다

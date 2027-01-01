@@ -50,7 +50,7 @@ class AdbSelf(context: Context, val keys: AdbKeys) : Closeable {
     /** [classic] = also try the port that 'adb tcpip 5555' opens. The live connection, or a new one. Kinds: UNREACHABLE = wireless debugging is off, NOT_AUTHORIZED = pair (again) first. */
     fun client(findMs: Long = 8_000, classic: Boolean = true): AdbClient = lock.withLock {
         live?.let { if (!it.isClosed) return it }; var last: AdbException? = null
-        fun attempt(port: Int): AdbClient? = try { AdbClient.connect(LOCAL, port, keys, 5_000, 1).also { live = it; prefs.edit().putInt("port", port).putBoolean("paired", true).apply() } } catch (e: AdbException) { if (last?.kind != AdbException.Kind.NOT_AUTHORIZED) last = e; null }
+        fun attempt(port: Int): AdbClient? = try { AdbClient.connect(LOCAL, port, keys, 5_000, 1, needTls = port != 5555).also { live = it; prefs.edit().putInt("port", port).putBoolean("paired", true).apply() } } catch (e: AdbException) { if (last?.kind != AdbException.Kind.NOT_AUTHORIZED) last = e; null }
         // ① 지난번 포트 ② 꺼져 있고 켤 수 있으면 켜기 ③ 지금 포트를 찾기 ④ 'adb tcpip 5555' 로 열어 둔 포트
         prefs.getInt("port", 0).let { if (it > 0) attempt(it)?.let { c -> return c } }
         if (enabled == false && autoEnable) enable()

@@ -48,6 +48,20 @@ class AdbTest {
     @Test fun authKnownAsksNobody() = FakePhone(setOf(keys.publicText)).use { f -> var asked = false; AdbClient.connect("127.0.0.1", f.port, keys) { asked = true }.use { c -> assertFalse(asked); assertEquals("device", c.state); assertEquals("Fake One", c.info["ro.product.model"]); assertTrue("shell_v2" in c.features) }; assertNull(f.error) }
     @Test fun authNewAsks() { FakePhone().use { f -> var asked = false; AdbClient.connect("127.0.0.1", f.port, keys) { asked = true }.close(); assertTrue(asked); assertEquals("${keys.publicText} ${keys.name}", f.asked.poll()) }; FakePhone(allow = false).use { f -> assertEquals(AdbException.Kind.NOT_AUTHORIZED, kind { AdbClient.connect("127.0.0.1", f.port, keys, askMs = 500) }) } }
     @Test fun tls() { FakePhone(setOf(keys.publicText), tls = true).use { f -> AdbClient.connect("127.0.0.1", f.port, keys).use { c -> assertEquals("ran x", c.sh("x")) }; assertNull(f.error) }; FakePhone(tls = true).use { f -> assertEquals(AdbException.Kind.NOT_AUTHORIZED, kind { AdbClient.connect("127.0.0.1", f.port, keys) }) } }
+    /** 암호화로 만나던 기기를 흉내 내는 상대에게는 서명해 주지 않음 */
+    @Test fun noDowngrade() = FakePhone(setOf(keys.publicText)).use { f ->
+        val e = runCatching { AdbClient.connect("127.0.0.1", f.port, keys, needTls = true) }.exceptionOrNull() as AdbException
+        assertEquals(AdbException.Kind.PROTOCOL, e.kind); assertEquals("not encrypted any more", e.message); Thread.sleep(200); assertEquals("nothing was signed", 0, f.signed.get())
+        AdbClient.connect("127.0.0.1", f.port, keys).use { c -> assertFalse(c.secure) }; assertEquals(1, f.signed.get())
+    }
+    @Test fun tlsIsKnown() = FakePhone(setOf(keys.publicText), tls = true).use { f -> AdbClient.connect("127.0.0.1", f.port, keys, needTls = true).use { c -> assertTrue(c.secure); assertEquals("ran x", c.sh("x")) } }
+    /** adb 의 20바이트 값이 아닌 것에는 서명하지 않음 */
+    @Test fun signsOnlyTokens() { for (n in listOf(0, 19, 21, 200)) FakePhone(setOf(keys.publicText), token = n).use { f -> assertEquals(AdbException.Kind.PROTOCOL, kind { AdbClient.connect("127.0.0.1", f.port, keys) }); assertEquals(0, f.signed.get()) } }
+    /** 꾸며 낸 이름과 길이 */
+    @Test fun lyingPhone() = FakePhone(setOf(keys.publicText)).use { f -> AdbClient.connect("127.0.0.1", f.port, keys).use { c ->
+        f.extraNames = listOf("../../up", "/etc/x", "a/b", "ok.txt", "..", "."); c.sync().use { s -> assertEquals(listOf("ok.txt"), s.list("/sdcard").map { it.name }) }
+        for (n in listOf(-1, Int.MIN_VALUE, Int.MAX_VALUE)) { f.badData = n; assertEquals("data $n", AdbException.Kind.PROTOCOL, kind { c.pull("/sdcard/a", java.io.ByteArrayOutputStream()) }); f.badName = n; assertEquals("name $n", AdbException.Kind.PROTOCOL, kind { c.sync().use { it.list("/sdcard") } }) }
+    } }
     @Test fun shell() = FakePhone(setOf(keys.publicText)).use { f ->
         AdbClient.connect("127.0.0.1", f.port, keys).use { c ->
             val r = c.shell("fail"); assertEquals(42, r.code); assertEquals("some", r.out); assertEquals("bad thing\n", r.err); assertEquals("some\nbad thing", r.all); val e = runCatching { c.sh("fail") }.exceptionOrNull() as AdbException; assertEquals(AdbException.Kind.REMOTE, e.kind)
@@ -79,6 +93,16 @@ class AdbTest {
     @Test fun closing() = FakePhone(setOf(keys.publicText)).use { f ->
         val c = AdbClient.connect("127.0.0.1", f.port, keys); val gone = java.util.concurrent.CountDownLatch(1); c.onClosed = { gone.countDown() }; val s = c.open("echo:"); val r = java.util.concurrent.atomic.AtomicReference<Any>(); val t = thread { r.set(runCatching { s.input.read() }.fold({ it }, { (it as AdbException).kind })) }; Thread.sleep(200); f.drop()
         assertTrue(gone.await(5, TimeUnit.SECONDS)); t.join(5000); assertEquals(AdbException.Kind.CLOSED, r.get()); assertEquals(AdbException.Kind.CLOSED, kind { c.sh("x") }); assertTrue(c.isClosed)
+    }
+    /** 말없이 끊긴 연결: 물어봐서 답이 없으면 닫히고, 기다리던 쪽도 깨어남 */
+    @Test fun silence() = FakePhone(setOf(keys.publicText)).use { f ->
+        val c = AdbClient.connect("127.0.0.1", f.port, keys); val s = c.open("echo:"); val r = java.util.concurrent.atomic.AtomicReference<Any>(); val t = thread { r.set(kind { s.input.read() }) }; f.mute = true
+        assertEquals(AdbException.Kind.TIMEOUT, kind { c.open("echo:", 500) }); t.join(5000); assertEquals(AdbException.Kind.CLOSED, r.get()); assertTrue(c.isClosed); f.mute = false
+    }
+    /** 보내다가 막혀 있어도 닫을 수 있음 */
+    @Test fun closeWhileBlocked() = FakePhone(setOf(keys.publicText)).use { f ->
+        val c = AdbClient.connect("127.0.0.1", f.port, keys); val l = (1..200).map { c.open("echo:") }; f.mute = true; val w = l.map { s -> thread(isDaemon = true) { runCatching { s.output.write(ByteArray(65_536)) } } }
+        Thread.sleep(700); assertTrue(w.any { it.isAlive }); val x = thread(isDaemon = true) { c.close() }; x.join(5000); assertFalse(x.isAlive); w.forEach { it.join(5000); assertFalse(it.isAlive) }; f.mute = false
     }
 }
 

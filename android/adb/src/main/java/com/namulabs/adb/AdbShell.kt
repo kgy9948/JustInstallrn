@@ -20,7 +20,8 @@ fun AdbClient.shell(cmd: String, stdin: ByteArray? = null, timeoutMs: Long = 60_
         s.timeoutMs = timeoutMs
         // 넣을 것이 크면 읽으면서 넣어야 서로 기다리다 멈추지 않음
         val w = if (stdin != null && stdin.size > 32_768) Thread { runCatching { s.stdin.write(stdin); s.closeStdin() } }.apply { isDaemon = true; start() } else { runCatching { stdin?.let(s.stdin::write); s.closeStdin() }; null }
-        val code = s.collect({ b, n -> o.write(b, 0, n) }, { b, n -> e.write(b, 0, n) }); w?.interrupt(); return ShellResult(code, o.toString("UTF-8"), e.toString("UTF-8"))
+        fun put(t: ByteArrayOutputStream, b: ByteArray, n: Int) { if (o.size() + e.size() + n > MAX_TEXT) throw AdbException(AdbException.Kind.PROTOCOL, "too much output"); t.write(b, 0, n) }
+        val code = s.collect({ b, n -> put(o, b, n) }, { b, n -> put(e, b, n) }); w?.interrupt(); return ShellResult(code, o.toString("UTF-8"), e.toString("UTF-8"))
     }
 }
 /** Same, but throws [AdbException] (REMOTE, with the phone's text) when the exit code is not 0. */
@@ -34,6 +35,7 @@ fun AdbClient.shellSession(cmd: String = "", pty: Boolean = true, term: String =
     val v2 = "shell_v2" in features
     return ShellSession(open(if (v2) "shell,v2,${if (pty) "pty,TERM=$term" else "raw"}:$cmd" else if (pty || cmd.isEmpty()) "shell:$cmd" else "shell:($cmd); echo \"\n$V1_END\$?\""), v2, !pty && cmd.isNotEmpty())
 }
+private const val MAX_TEXT = 64 shl 20
 private const val V1_END = "@@adb-exit="
 
 class ShellSession internal constructor(private val s: AdbStream, private val v2: Boolean, private val marked: Boolean) : Closeable {
@@ -69,7 +71,7 @@ class ShellSession internal constructor(private val s: AdbStream, private val v2
             var d = ByteArray(0); var at = 0; var end = false
             override fun read(): Int { val b = ByteArray(1); return if (read(b, 0, 1) < 0) -1 else b[0].toInt() and 0xff }
             override fun read(b: ByteArray, off: Int, len: Int): Int {
-                while (at == d.size) { if (end) return -1; val id = s.input.read(); if (id < 0) { end = true; return -1 }; val n = s.input.int32(); val p = s.input.exact(n); if (id == 3) { end = true; return -1 }; if (id == 1 || id == 2) { d = p; at = 0 } }
+                while (at == d.size) { if (end) return -1; val id = s.input.read(); if (id < 0) { end = true; return -1 }; val n = s.input.size(Packet.MAX_DATA * 2); val p = s.input.exact(n); if (id == 3) { end = true; return -1 }; if (id == 1 || id == 2) { d = p; at = 0 } }
                 val n = minOf(len, d.size - at); d.copyInto(b, off, at, at + n); at += n; return n
             }
         }

@@ -30,7 +30,9 @@ class AdbSync internal constructor(c: AdbClient) : Closeable {
         while (true) {
             val t = id(); if (t == "FAIL") fail(); val mode: Int; val size: Long; val time: Long; val n: Int
             if (ls2) { val b = le(72); mode = b.getInt(20); size = b.getLong(36); time = b.getLong(52); n = b.getInt(68) } else { val b = le(16); mode = b.int; size = b.int.toLong() and 0xffffffffL; time = b.int.toLong() and 0xffffffffL; n = b.int }
-            if (t == "DONE") return r; val nm = String(i.exact(n)); if (nm != "." && nm != "..") r += RemoteFile(nm, base + nm, mode, size, time)
+            if (t == "DONE") return r; if (n < 0 || n > 65_536) throw AdbException(AdbException.Kind.PROTOCOL, "bad length $n"); val nm = String(i.exact(n))
+            // 이름에 / 가 든 항목은 정상 기기에는 없음 (다른 폴더를 가리키게 꾸민 것)
+            if (nm != "." && nm != ".." && '/' !in nm && '\u0000' !in nm) r += RemoteFile(nm, base + nm, mode, size, time)
         }
     }
     /** [RemoteFile.exists] is false when there is nothing (or no permission). */
@@ -41,7 +43,7 @@ class AdbSync internal constructor(c: AdbClient) : Closeable {
     }
     fun pull(path: String, to: OutputStream, progress: (Long) -> Unit = {}) {
         req("RECV", path.toByteArray()); var done = 0L
-        while (true) when (val t = id()) { "DATA" -> { val d = i.exact(i.int32()); to.write(d); done += d.size; progress(done) }; "DONE" -> { i.int32(); return }; "FAIL" -> fail(); else -> throw AdbException(AdbException.Kind.PROTOCOL, "bad sync answer $t") }
+        while (true) when (val t = id()) { "DATA" -> { val d = i.exact(i.size(1 shl 20)); to.write(d); done += d.size; progress(done) }; "DONE" -> { i.int32(); return }; "FAIL" -> fail(); else -> throw AdbException(AdbException.Kind.PROTOCOL, "bad sync answer $t") }
     }
     fun push(from: InputStream, path: String, mode: Int = 420, mtime: Long = System.currentTimeMillis() / 1000, progress: (Long) -> Unit = {}) {
         req("SEND", "$path,${mode and 0xFFF or 0x8000}".toByteArray()); var done = 0L; val b = ByteBuffer.allocate(8 + CHUNK).order(ByteOrder.LITTLE_ENDIAN); b.put("DATA".toByteArray()); val a = b.array()

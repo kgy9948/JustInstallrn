@@ -38,9 +38,10 @@ class AdbClient private constructor(private val link: AdbLink) : Closeable {
     /** "device", "recovery" … */ var state = ""; private set
     /** ro.product.name/model/device as the phone introduced itself */ var info: Map<String, String> = emptyMap(); private set
     var features: Set<String> = emptySet(); private set
+    /** The connection is encrypted (wireless debugging). False for the classic "adb tcpip" port and for USB */ var secure = false; private set
     private var version = Packet.VERSION; private var maxData = 4096
     private val streams = ConcurrentHashMap<Int, AdbStream>(); private val ids = AtomicInteger(1)
-    private val lock = Any()
+    private val lock = Any(); private val closing = java.util.concurrent.atomic.AtomicBoolean()
     @Volatile var isClosed = false; private set
     /** Called once, from the reader thread, when the connection ends for any reason. */
     @Volatile var onClosed: ((AdbClient) -> Unit)? = null
@@ -50,13 +51,15 @@ class AdbClient private constructor(private val link: AdbLink) : Closeable {
 
         /**
          * Connects over the network: the port of the wireless-debugging page (Android 11+, pair first) or 5555 after "adb tcpip".
+         * With [needTls] a phone that answers without encryption is refused before anything is signed: use it for every phone that
+         * was reached through wireless debugging before, so that nobody on the network can pretend to be it with the old protocol.
          * [onAskUser] is called when the phone shows its "Allow USB debugging?" window; the call then waits up to [askMs].
          */
-        fun connect(host: String, port: Int, keys: AdbKeys, timeoutMs: Int = 10_000, askMs: Int = 60_000, onAskUser: () -> Unit = {}) = connect(TcpLink(host, port, timeoutMs), keys, timeoutMs, askMs, onAskUser)
+        fun connect(host: String, port: Int, keys: AdbKeys, timeoutMs: Int = 10_000, askMs: Int = 60_000, needTls: Boolean = false, onAskUser: () -> Unit = {}) = connect(TcpLink(host, port, timeoutMs), keys, timeoutMs, askMs, needTls, onAskUser)
 
-        fun connect(link: AdbLink, keys: AdbKeys, timeoutMs: Int = 10_000, askMs: Int = 60_000, onAskUser: () -> Unit = {}): AdbClient {
+        fun connect(link: AdbLink, keys: AdbKeys, timeoutMs: Int = 10_000, askMs: Int = 60_000, needTls: Boolean = false, onAskUser: () -> Unit = {}): AdbClient {
             val c = AdbClient(link)
-            try { c.hello(keys, timeoutMs, askMs, onAskUser) } catch (e: Throwable) {
+            try { c.hello(keys, timeoutMs, askMs, needTls, onAskUser) } catch (e: Throwable) {
                 link.close(); if (e is AdbException) throw e
                 if (e is SocketTimeoutException) throw AdbException(AdbException.Kind.TIMEOUT, "no answer", e)
                 if (e is IOException) throw AdbException(AdbException.Kind.CLOSED, "the phone closed the connection", e); throw e
@@ -68,7 +71,7 @@ class AdbClient private constructor(private val link: AdbLink) : Closeable {
 
     private fun send(p: Packet) = synchronized(lock) { if (isClosed) throw AdbException(AdbException.Kind.CLOSED, "connection closed"); link.output.write(p.bytes(version < Packet.VERSION_NO_SUM)); link.output.flush() }
 
-    private fun hello(keys: AdbKeys, timeoutMs: Int, askMs: Int, onAskUser: () -> Unit) {
+    private fun hello(keys: AdbKeys, timeoutMs: Int, askMs: Int, needTls: Boolean, onAskUser: () -> Unit) {
         link.timeout(timeoutMs)
         // 첫 인사에는 검사합을 넣음 (상대 버전을 아직 모름)
         val hi = Packet(Packet.CNXN, Packet.VERSION, link.maxData, "host::features=$FEATURES".toByteArray())
@@ -80,6 +83,7 @@ class AdbClient private constructor(private val link: AdbLink) : Closeable {
                 if (tls && e !is SocketTimeoutException && e !is AdbException) throw AdbException(AdbException.Kind.NOT_AUTHORIZED, "the phone does not know this key: pair first", e)
                 if (signed > 1 && e is SocketTimeoutException) throw AdbException(AdbException.Kind.NOT_AUTHORIZED, "nobody pressed Allow", e); throw e
             }
+            if (needTls && !tls && p.cmd != Packet.STLS) throw AdbException(AdbException.Kind.PROTOCOL, "not encrypted any more")
             when (p.cmd) {
                 Packet.STLS -> {
                     if (tls) throw AdbException(AdbException.Kind.PROTOCOL, "second STLS"); tls = true
@@ -88,20 +92,23 @@ class AdbClient private constructor(private val link: AdbLink) : Closeable {
                     link.timeout(timeoutMs)
                 }
                 Packet.AUTH -> {
-                    if (p.arg0 != Packet.AUTH_TOKEN) throw AdbException(AdbException.Kind.PROTOCOL, "bad AUTH")
+                    // 열쇠로 서명하는 것은 adb 가 정한 20바이트 값뿐 (다른 것에 서명해 주지 않음)
+                    if (p.arg0 != Packet.AUTH_TOKEN || p.data.size != Packet.TOKEN_SIZE) throw AdbException(AdbException.Kind.PROTOCOL, "bad AUTH")
                     val a = if (signed++ == 0) Packet(Packet.AUTH, Packet.AUTH_SIGNATURE, 0, keys.sign(p.data)) else { if (signed > 2) throw AdbException(AdbException.Kind.NOT_AUTHORIZED, "the phone refused the key"); link.timeout(askMs); onAskUser(); Packet(Packet.AUTH, Packet.AUTH_PUBKEY, 0, "${keys.publicText} ${keys.name}\u0000".toByteArray()) }
                     synchronized(lock) { link.output.write(a.bytes(true)); link.output.flush() }
                 }
                 Packet.CNXN -> {
                     version = minOf(p.arg0, Packet.VERSION); maxData = minOf(p.arg1, link.maxData).coerceIn(256, Packet.MAX_DATA); val b = String(p.data).trimEnd('\u0000').split("::", limit = 2)
                     state = b[0]; info = b.getOrElse(1) { "" }.split(';').mapNotNull { val k = it.indexOf('='); if (k > 0) it.substring(0, k) to it.substring(k + 1) else null }.toMap()
-                    features = info["features"].orEmpty().split(',').filter { it.isNotEmpty() }.toSet(); link.timeout(0); return
+                    features = info["features"].orEmpty().split(',').filter { it.isNotEmpty() }.toSet(); secure = tls; link.timeout(0); return
                 }
                 else -> throw AdbException(AdbException.Kind.PROTOCOL, "unexpected ${Packet.name(p.cmd)}")
             }
         }
     }
 
+    /** Why the connection ended by itself, null while it lives or after [close]. */
+    @Volatile var lost: Throwable? = null; private set
     private fun loop() {
         try {
             while (!isClosed) {
@@ -113,7 +120,7 @@ class AdbClient private constructor(private val link: AdbLink) : Closeable {
                     Packet.OPEN -> send(Packet(Packet.CLSE, 0, p.arg0))   // 기기가 거는 줄기(reverse)는 받지 않음
                 }
             }
-        } catch (_: Throwable) { } finally { close() }
+        } catch (e: Throwable) { if (!isClosed) lost = e } finally { close() }
     }
 
     /** Opens a service ("shell:…", "sync:", "localabstract:…", "tcp:80"). Blocks until the phone accepts. */
@@ -128,7 +135,8 @@ class AdbClient private constructor(private val link: AdbLink) : Closeable {
     internal fun drop(s: AdbStream) { if (streams.remove(s.local) != null && !isClosed && s.remote != 0) runCatching { send(Packet(Packet.CLSE, s.local, s.remote)) } }
 
     override fun close() {
-        synchronized(lock) { if (isClosed) return; isClosed = true }
+        // lock 을 기다리지 않음: 끊긴 줄에 쓰다가 막힌 쪽이 lock 을 쥐고 있을 수 있고, 아래의 close 가 그쪽을 풀어 줌
+        if (!closing.compareAndSet(false, true)) return; isClosed = true
         link.close(); streams.values.forEach { it.ended(false) }; streams.clear(); onClosed?.invoke(this)
     }
 }
@@ -142,7 +150,7 @@ class AdbStream internal constructor(private val c: AdbClient, internal val loca
 
     internal fun ready(id: Int) = synchronized(m) { if (remote == 0) remote = id; canWrite = true; m.notifyAll() }
     internal fun arrived(d: ByteArray) {
-        val now = synchronized(m) { if (over) return; q.add(d); m.notifyAll(); q.size < QUEUE }
+        val now = synchronized(m) { if (over) return; if (q.size >= QUEUE * 4) { over = true; q.clear(); m.notifyAll(); throw AdbException(AdbException.Kind.PROTOCOL, "the phone sends without waiting") }; q.add(d); m.notifyAll(); q.size < QUEUE }
         if (now) c.ack(this)   // 줄이 짧으면 바로 '더 보내' (길면 읽는 쪽이 비운 뒤에)
     }
     internal fun ended(refused: Boolean) = synchronized(m) { over = true; if (refused) this.refused = true; m.notifyAll() }
