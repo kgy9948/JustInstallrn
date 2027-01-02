@@ -45,6 +45,11 @@ object UpdateCore {
     fun best(l: JSONArray, betas: Boolean): Release? = (0 until l.length()).mapNotNull { l.optJSONObject(it) }.filter { !it.optBoolean("draft") && (betas || !it.optBoolean("prerelease")) }
         .mapNotNull { release(it) }.reduceOrNull { a, b -> if (newer(b.version, a.version)) b else a }
 
+    /** 이 앱의 릴리스에서 온 주소인지. 버전과 파일 이름까지 맞아야 함 */
+    fun ours(url: String, web: String, version: String) = Regex(Regex.escape("$web/kgy9948/JustInstallrn/releases/download/") + "v?" + Regex.escape(version) + "/" + Regex.escape(assetName(version))).matches(url)
+    /** 사이트의 releases.json 에 적힌 확인 값 (오래된 것이어도 됨: 버전이 같으면 파일도 같음). 없으면 빈칸 */
+    fun digest(text: String, version: String): String = JSONObject(text).optJSONObject("repos")?.optJSONArray("JustInstallrn")?.let { l -> (0 until l.length()).mapNotNull { l.optJSONObject(it) }.mapNotNull { release(it) }.find { it.version == version }?.sha256 } ?: ""
+
     /** '최신 릴리스' 주소가 넘겨 준 곳(…/releases/tag/v1.2.0)에서 */
     fun fromRedirect(location: String, web: String): Release? {
         val tag = Regex("""/releases/tag/([^/?#]+)""").find(location)?.groupValues?.get(1) ?: return null
@@ -67,11 +72,12 @@ object UpdateCore {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    enum class Bad { SIZE, HASH, NOT_APK, PACKAGE, SIGNER, OLD }
+    enum class Bad { /** 확인 값이 없음 */ NOSUM, SIZE, HASH, NOT_APK, PACKAGE, SIGNER, OLD }
     /** 받은 파일이 릴리스 정보와 같은지 (크기 · SHA-256) */
     fun checkFile(f: File, r: Release): Bad? = when {
+        !r.sha256.matches(Regex("[0-9a-f]{64}")) -> Bad.NOSUM
         r.size > 0 && f.length() != r.size -> Bad.SIZE
-        r.sha256.isNotEmpty() && sha256(f) != r.sha256 -> Bad.HASH
+        sha256(f) != r.sha256 -> Bad.HASH
         else -> null
     }
     /** APK 안의 정보가 이 앱의 다음 버전이 맞는지 */

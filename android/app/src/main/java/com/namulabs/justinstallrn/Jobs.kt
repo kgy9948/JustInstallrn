@@ -41,6 +41,8 @@ object Jobs {
     fun init(c: Context) { if (Build.VERSION.SDK_INT >= 26) c.getSystemService(NotificationManager::class.java).run { createNotificationChannel(NotificationChannel("work", t("설치 진행", "Installing"), NotificationManager.IMPORTANCE_LOW)); createNotificationChannel(NotificationChannel("ask", t("확인이 필요한 일", "Needs your answer"), NotificationManager.IMPORTANCE_HIGH)) } }
 
     fun add(vararg j: Job) = ui { list.addAll(j); WorkService.start(); synchronized(gate) { if (worker == null) worker = Thread(::loop, "installs").apply { start() } } }
+    /** 그만두기: Android 의 답을 기다리는 중이어도 바로 (Play 스토어가 스스로 업데이트되면 답이 영영 오지 않기도 함) */
+    fun stop(j: Job) { j.stop = true; if (j.canStop) SessionWay.giveUp() }
     fun cancelWaiting() { list.removeAll { it.state == Job.St.WAIT } }
     fun clear() { list.removeAll { !it.live }; Flow.tidy() }
     /** 막힌 것을 고른 길로 다시 */
@@ -60,23 +62,26 @@ object Jobs {
         if (!Ways.mainUser) throw NotMain
         fun step(s: String, f: Float? = null) { j.probe?.invoke(s); if (j.stop && j.canStop) throw Say("설치를 그만두었습니다", "The install was cancelled"); ui { j.step = s; j.progress = f } }
         fun hold() = onUi { j.canStop = false }
-        /** 디버깅을 켤 수 없어 일반 설치로 바꾼 까닭 */ var instead: String? = null; var held = false
+        /** 디버깅을 켤 수 없어 일반 설치로 바꾼 까닭 */ var instead: String? = null; var held = false; var gone = false
         step(t("파일을 준비하는 중", "Getting the files ready")); val (pack, chosen) = j.load(); val o = j.opts; val notes = ArrayList<String>(); val work = File(App.ctx.cacheDir, "work").apply { mkdirs() }; var made: File? = null
         try {
             val pkg = j.plan?.pkg ?: pack.pkg; val before = Installed.now(pkg); var kept: Kept? = null
-            if (before != null && !before.system && (o.keepOld || o.fresh)) { step(t("지금 버전을 보관하는 중", "Keeping the current version"), 0f); try { kept = Vault.saveInstalled(pkg) { step(t("지금 버전을 보관하는 중", "Keeping the current version"), it) } } catch (e: Exception) { notes += t("지금 버전은 보관하지 못했습니다: ", "The current version couldn't be kept: ") + e.say() } }
+            if (before != null && !before.system && (o.keepOld || o.fresh)) { step(t("지금 버전을 보관하는 중", "Keeping the current version"), 0f); try { kept = Vault.saveInstalled(pkg) { step(t("지금 버전을 보관하는 중", "Keeping the current version"), it) } } catch (e: Exception) { notes += t("지금 버전은 보관하지 못했습니다: ", "The current version couldn't be kept: ") + e.say(); if (o.fresh) throw Say("옛 앱을 보관하지 못해 지우지 않았습니다. " + (if (isKo()) e.say() else ""), "The old app couldn't be kept, so it was not removed. " + (if (isKo()) "" else e.say())) } }
             var files = pack.chosen(chosen).map { it.file }; var code = pack.main.code
             if (j.plan != null) { step(t("앱을 바꾸는 중", "Changing the app"), 0f); made = File(work, "made-${System.nanoTime()}.apk"); Edit.build(pack.chosen(chosen), j.plan, MyKey.get(), made) { step(t("앱을 바꾸는 중", "Changing the app"), it) }.forEach { notes += it.t() }; files = listOf(made); code = j.plan.code ?: code }
             val sh = if (!j.way.shell) null else if (j.way != Way.ADB || !Once.wanted) Ways.shell(j.way) else try { Once.open({ j.stop && j.canStop }) { step(it) }.also { held = true } } catch (e: NoDebug) {
                 if (Options.shellOnly(o)) throw Say(e.why.ko + ". 고르신 옵션은 일반 설치로는 되지 않아 설치하지 않았습니다", e.why.en + ". The options you picked don't work in a normal install, so nothing was installed")
                 instead = t(e.why.ko + ". 그래서 Android 의 설치 창을 썼습니다", e.why.en + ". Used Android's install window instead"); onUi { j.way = Way.NORMAL }; null }
             val inherit = if (pack.base == null) pkg else null
-            if (o.fresh && before != null) { step(t("옛 앱을 지우는 중", "Removing the old app")); val r = if (sh != null) ShellWay.uninstall(sh, pkg, false) else SessionWay.uninstall(pkg); if (!r.ok) return r.also { note(j, pkg, before, code, it, kept) }; hold() }
+            if (o.fresh && before != null) { step(t("옛 앱을 지우는 중", "Removing the old app")); val r = if (sh != null) ShellWay.uninstall(sh, pkg, false) else SessionWay.uninstall(pkg); if (!r.ok) return r.also { note(j, pkg, before, code, it, kept) }; hold(); gone = true }
             step(t("설치하는 중", "Installing"), 0f); var r = if (sh != null) ShellWay.install(sh, files, o, inherit) { step(t("설치하는 중", "Installing"), it) } else SessionWay.install(files, o, inherit, j.plan?.label ?: j.label) { step(t("설치하는 중", "Installing"), it) }
             // (줄에는 앞쪽만 보이므로 이 말을 먼저) 검증 서비스를 꺼 둔 채 설치가 막히면 그 때문일 수 있으니 도로 켬. 정말 켜졌을 때만 켰다고 말함
             if (!r.ok && Policy.verifierOff && RiskCore.maybeVerifier(r.raw)) { val why = Policy.verifierBack()
                 r = Result(false, (if (why == null) t("검증 서비스를 꺼 둔 탓일 수도 있어 도로 켰습니다. 다시 설치해 보세요.", "The verifier was off, which may be the reason, so it was turned back on. Try installing again.") else t("검증 서비스가 꺼져 있는 탓일 수도 있는데, 도로 켜지 못했습니다: ", "The verifier is off, which may be the reason, but it couldn't be turned back on: ") + why) + "\n" + r.text, r.raw) }
-            if (r.ok) hold(); note(j, pkg, before, code, r, kept); if (!r.ok) return if (instead == null) r else Result(false, r.text + "\n" + instead, r.raw)
+            // 옛 앱을 지웠는데 새 앱이 깔리지 않음: 보관해 둔 옛 앱을 도로 설치
+            if (!r.ok && gone) { val k = kept; step(t("옛 앱을 도로 설치하는 중", "Putting the old app back"), 0f); val b = if (k == null) null else runCatching { if (sh != null) ShellWay.install(sh, k.files, Opts(), null) { } else SessionWay.install(k.files, Opts(), null, k.label) { } }.onFailure { Log.e("back", it) }.getOrNull()
+                r = Result(false, r.text + "\n" + if (b?.ok == true) t("그래서 옛 앱을 도로 설치했습니다. 지워진 데이터와 로그인은 돌아오지 않습니다.", "So the old app was installed again. Its data and sign-in do not come back.") else t("옛 앱은 보관함에 있습니다. '보관함'에서 다시 설치할 수 있습니다.", "The old app is in the vault, where you can install it again."), r.raw) }
+            if (r.ok) { hold(); if (j.plan == null) runCatching { Names.learn(pkg) } }; note(j, pkg, before, code, r, kept); if (!r.ok) return if (instead == null) r else Result(false, r.text + "\n" + instead, r.raw)
             step(t("마무리하는 중", "Finishing"))
             for (b in pack.obbs) try { obb(b) } catch (e: Exception) { try { ShellWay.obb(sh ?: throw e, b) } catch (x: Exception) { notes += t("추가 자료(OBB)는 넣지 못했습니다. 무선 디버깅이나 Shizuku 로 설치하면 됩니다: ${b.name}", "The extra data (OBB) couldn't be placed. It works with wireless debugging or Shizuku: ${b.name}") } }
             if (o.verify) { val p = Installed.info(pkg); val a = p?.applicationInfo; if (a == null || Installed.code(p) != code || (inherit == null && Packs.sha256(File(a.sourceDir)) != Packs.sha256(files[0]))) notes += t("깔린 앱이 파일과 다릅니다. 다시 설치해 보세요", "The installed app differs from the file. Try installing again") }

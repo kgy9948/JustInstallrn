@@ -143,8 +143,11 @@ object Updater {
             var r = r0
             val out = file(r.version); val part = File(out.path + ".part")
             try {
-                // releases.json 에는 SHA-256 이 없으므로 GitHub 에서 읽어 봄 (안 되면 크기 · 서명으로 확인)
+                // 확인 값(SHA-256)이 맞는 파일만 설치함: 없으면 GitHub, 그다음 사이트에 물어보고, 끝내 없으면 받지 않음
+                if (!UpdateCore.ours(r.url, web, r.version)) throw Problem(t("새 버전의 주소가 이 앱의 릴리스가 아니라서 받지 않았습니다.", "The download address isn't a release of this app, so it was not downloaded."))
                 if (r.sha256.isEmpty()) runCatching { UpdateCore.release(JSONObject(text("$api/repos/kgy9948/JustInstallrn/releases/tags/v${r.version}"))) }.getOrNull()?.let { if (it.version == r.version) r = r.copy(sha256 = it.sha256, size = if (r.size > 0) r.size else it.size) }
+                if (r.sha256.isEmpty()) runCatching { UpdateCore.digest(text("$site/releases.json"), r.version) }.getOrNull()?.let { r = r.copy(sha256 = it) }
+                if (r.sha256.isEmpty()) throw Problem(say(UpdateCore.Bad.NOSUM))
                 dir().listFiles()?.forEach { it.delete() }
                 if (r.size > 0 && dir().usableSpace < r.size + (20L shl 20)) throw Problem(t("새 JustInstallrn 을 받을 자리가 없습니다. 보관함에서 옛 버전을 지우면 자리가 납니다.", "No room for the new JustInstallrn. Deleting old versions in the vault frees some."))
                 val c = connect(r.url)
@@ -169,7 +172,7 @@ object Updater {
                 UpdateCore.checkFile(part, r)?.let { throw Problem(say(it)) }
                 checkApk(part)?.let { throw Problem(say(it)) }
                 if (!part.renameTo(out)) throw IOException("rename")
-                sp.edit().putString("ready", r.version).putString("notes", r.notes).putString("sha", r.sha256.ifEmpty { UpdateCore.sha256(out) }).putLong("size", out.length()).apply()
+                sp.edit().putString("ready", r.version).putString("notes", r.notes).putString("sha", r.sha256).putLong("size", out.length()).apply()
                 val ok = r
                 ui(j) { state = State.Ready(ok, out) }
             } catch (e: Throwable) {
@@ -230,6 +233,7 @@ object Updater {
         else -> t("업데이트 정보를 알아보지 못했습니다. 잠시 뒤에 다시 확인해 주세요.", "Couldn't make sense of the update info. Please check again in a while.") + (e?.message?.takeIf { it.startsWith("HTTP") }?.let { " ($it)" } ?: "")
     }
     private fun say(b: UpdateCore.Bad): String = when (b) {
+        UpdateCore.Bad.NOSUM -> t("이 버전의 확인 값을 읽지 못해 받지 않았습니다. 잠시 뒤에 다시 해 주세요.", "The checksum of this version couldn't be read, so it was not downloaded. Please try again in a while.")
         UpdateCore.Bad.SIZE, UpdateCore.Bad.HASH -> t("받은 새 버전이 온전하지 않아 지웠습니다. 다시 받아 주세요.", "The new version arrived incomplete, so it was deleted. Please download it again.")
         UpdateCore.Bad.NOT_APK -> t("받은 파일이 앱이 아니라서 지웠습니다.", "The downloaded file isn't an app, so it was deleted.")
         UpdateCore.Bad.PACKAGE, UpdateCore.Bad.SIGNER -> t("만든 이의 서명이 이 JustInstallrn 과 맞지 않습니다. 설치하지 않고 지웠습니다.", "It isn't signed by the maker of this JustInstallrn. It was deleted, not installed.")

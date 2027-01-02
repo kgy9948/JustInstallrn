@@ -95,7 +95,7 @@ if "fail" in mode:   # 막히는 까닭이 사람 말로 나오는지 (미리 �
         else: check("damaged file is refused at once", "깨졌" in s, s)
         do("ui", "--es lang ko")
     front(); do("open", "--es f demo-1.0.apk"); opened(); free = int(sh("df -k /data | tail -1").split()[3]); print("     free KB", free); sh(f"fallocate -l {free - 30000}K /data/local/tmp/fill; fallocate -l 60M /data/local/tmp/fill2; dd if=/dev/zero of=/data/local/tmp/fill3 bs=1M count=200 2>/dev/null", t=120); print("     left KB", sh("df -k /data | tail -1").split()[3])
-    do("go"); r = finish(); check("no space: said in words", "모자랍니다" in why(r), why(r)); print("     " + why(r)); do("open", "--es f demo-2.0.xapk"); s = opened(); check("no space: opening says so", "모자랍니다" in s, s); sh("rm /data/local/tmp/fill*")
+    do("go"); r = finish(); check("no space: said in words", "모자랍니다" in why(r), why(r)); print("     " + why(r)); print("     left KB before opening", sh("df -k /data | tail -1").split()[3]); do("open", "--es f demo-2.0.xapk"); s = opened(); check("no space: opening says so", "모자랍니다" in s, s); sh("rm /data/local/tmp/fill*")
 if "cancel" in mode:
     def start(f="demo-1.0.apk"): sh(f"am force-stop {P}; pm uninstall --user 0 {D}"); front(); time.sleep(2); do("ui", "--es lang en"); do("open", f"--es f {f}"); opened(); do("way", "--es w NORMAL"); do("go"); time.sleep(2.5)
     def mine(): return len([l for l in sh("dumpsys package installs | sed '/Historical/,$d'").splitlines() if "installerPackageName=" + P in l])

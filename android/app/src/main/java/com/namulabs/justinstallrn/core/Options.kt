@@ -90,7 +90,7 @@ object Reasons {
     )
     fun of(raw: String): Pair<String, String> = Verdict.text(raw) ?: MAP.find { it.first in raw }?.second ?: if (SPACE.containsMatchIn(raw)) of("INSUFFICIENT_STORAGE") else clean(raw).let { m -> if (m.isEmpty()) "Android 가 설치를 거절했습니다" to "Android refused the install" else "Android 가 설치를 거절했습니다: $m" to "Android refused the install: $m" }
     /** 자리가 모자랄 때 Android 가 코드 없이 주는 글들 */
-    private val SPACE = Regex("not enough space|no space left|ENOSPC|allocatable|insufficient storage", RegexOption.IGNORE_CASE)
+    private val SPACE = Regex("not enough space|failed to free \\d+|no space left|ENOSPC|allocatable|insufficient storage", RegexOption.IGNORE_CASE)
     /** 모르는 이유는 시스템이 준 글의 첫 줄을 그대로 덧붙임 */
     private fun clean(raw: String) = raw.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty().removePrefix("Failure ").trim('[', ']').take(140)
     fun code(raw: String) = Regex("""(INSTALL|DELETE)_[A-Z_]+""").find(raw)?.value ?: ""

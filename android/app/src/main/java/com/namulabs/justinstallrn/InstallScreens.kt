@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import com.namulabs.justinstallrn.core.*
 import com.namulabs.justinstallrn.core.Issue
 import com.namulabs.theme.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun InstallScreen() {
@@ -67,7 +69,7 @@ private fun QueueSection() = NowSection(t("설치 줄", "Queue"), t("${Jobs.list
         if (j.refused) RefusedRow(j)
         if (j.state == Job.St.WORK && j.progress != null) NowProgress(j.progress)
         if (j.state == Job.St.WORK && Asking.waiting) Buttons { NowBtn(t("확인 창 다시 열기", "Show the question again")) { Asking.again() }; NowBtn(t("이 설치 그만두기", "Give up on this one"), kind = Kind.QUIET) { SessionWay.giveUp() } }
-        else if (j.state == Job.St.WORK && j.canStop) NowBtn(t("그만두기", "Stop"), kind = Kind.QUIET) { j.stop = true }
+        else if (j.state == Job.St.WORK && j.canStop) NowBtn(t("그만두기", "Stop"), kind = Kind.QUIET) { Jobs.stop(j) }
     }
     Buttons { if (Jobs.list.any { it.state == Job.St.WAIT }) NowBtn(t("기다리는 것 빼기", "Drop waiting ones")) { Jobs.cancelWaiting() }; if (Jobs.list.any { !it.live }) NowBtn(t("끝난 것 치우기", "Clear finished"), kind = Kind.QUIET) { Jobs.clear() } }
 }
@@ -127,7 +129,7 @@ private fun PackScreen(o: Opened) {
             val fits = remember(o) { Packs.suggest(p, Flow.device()) }
             p.splits.sortedWith(compareBy({ it.split !in fits }, { it.part.kind }, { it.split })).forEach { a -> Tick(partName(a), (if (a.split in fits) t("이 폰에 맞음 · ", "Fits this phone · ") else "") + sizeText(a.size), a.split in o.chosen) { x -> o.chosen = if (x) o.chosen + a.split!! else o.chosen - a.split!! } }
             if (o.chosen != fits) NowBtn(t("추천대로", "Use the suggestion"), kind = Kind.QUIET) { o.chosen = fits } }
-        PermSection(o); OptionSection(o)
+        DiffSection(o); PermSection(o); SumSection(o); OptionSection(o)
         NowSection(t("자세히", "Details")) {
             Fact(t("패키지", "Package"), p.pkg); Fact(t("버전", "Version"), "${m.version} (${m.code})" + (o.now?.let { t("\n깔린 것: ", "\nInstalled: ") + "${it.version} (${it.code})" } ?: "")); Fact("Android", t("${Options.name(m.min)} 이상 · ${Options.name(m.target)} 에 맞춤", "${Options.name(m.min)} or newer · made for ${Options.name(m.target)}")); Fact(t("프로세서", "Processor"), p.abis.joinToString().ifEmpty { t("가리지 않음", "Any") })
             Fact(t("서명", "Signed by"), if (!o.signed.ok) t("확인되지 않음", "Not verified") else o.signed.names.joinToString("\n") + "\n" + o.signed.schemes.joinToString(" · ") + (o.now?.let { if (it.signers.intersect(o.signed.ids).isNotEmpty()) t("\n깔린 앱과 같은 서명", "\nSame signer as the installed app") else t("\n깔린 앱과 다른 서명", "\nDifferent signer from the installed app") } ?: "")); Fact(t("서명 지문", "Signer SHA-256"), o.signed.ids.joinToString("\n").ifEmpty { "-" }); Fact(t("파일 SHA-256", "File SHA-256"), o.sha)
@@ -138,6 +140,29 @@ private fun PackScreen(o: Opened) {
 @Composable
 fun WayChips(sel: Way, onPick: (Way) -> Unit) = NowChips(Way.entries.filter { Ways.ready(it) || it == sel }.map { it.name to Ways.name(it) }, sel.name) { onPick(Way.valueOf(it)) }
 private fun partName(a: Apk): String { val p = a.part; val of = if (p.of.isNotEmpty() && p.kind != Part.Kind.FEATURE) " (${p.of})" else ""; return when (p.kind) { Part.Kind.ABI -> t("프로세서 ", "Processor ") + p.value; Part.Kind.DENSITY -> t("화면 밀도 ", "Screen density ") + p.value; Part.Kind.LANG -> t("언어: ", "Language: ") + java.util.Locale(p.value).getDisplayLanguage(if (isKo()) java.util.Locale.KOREAN else java.util.Locale.ENGLISH); Part.Kind.FEATURE -> t("기능: ", "Feature: ") + p.value; else -> p.value } + of }
+
+/** 깔린 앱과 이 파일이 무엇이 다른지 */
+@Composable
+private fun DiffSection(o: Opened) {
+    val now = o.now ?: return; if (o.plan != null || o.pack.base == null) return
+    val l by produceState<List<Trust.Diff>?>(null, o, o.chosen) { value = withContext(Dispatchers.IO) { runCatching { val a = Installed.info(o.pack.pkg)?.applicationInfo ?: return@runCatching emptyList(); val sdk = android.os.Build.VERSION.SDK_INT; Trust.diff(Trust.Side(Installed.files(a).map { Packs.apk(it) }, sdk), Trust.Side(o.pack.chosen(o.chosen), sdk), ::sizeText) }.onFailure { Log.e("diff", it) }.getOrNull() } }
+    val d = l ?: return; val same = now.code == o.pack.main.code
+    NowSection(t("무엇이 달라지나", "What changes"), if (d.isEmpty()) (if (same) t("깔린 앱과 같은 버전이고, 권한과 맞춘 Android 도 같습니다.", "The same version as the installed app, with the same permissions and target.") else t("권한과 맞춘 Android 는 그대로입니다.", "Permissions and target stay the same.")) else t("깔린 ${now.version} 과 견줬습니다.", "Compared with the installed ${now.version}.")) {
+        d.sortedByDescending { it.look }.forEach { x -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Icon(if (x.look) Icons.Outlined.WarningAmber else Icons.Outlined.Info, if (x.look) t("눈여겨볼 것", "Worth a look") else null, Modifier.size(18.dp), tint = if (x.look) LocalLook.current.warn else LocalLook.current.sub); Body(t(x.ko, x.en), modifier = Modifier.weight(1f)) } } }
+}
+/** 만든 사람이 알려 준 확인 값(SHA-256)과 견주기 */
+@Composable
+private fun SumSection(o: Opened) {
+    var on by remember(o) { mutableStateOf(false) }; var text by remember(o) { mutableStateOf("") }; val l = LocalLook.current
+    NowSection(t("확인 값 맞춰 보기", "Check a checksum"), t("만든 사람이 SHA-256 을 알려 주었다면 붙여 넣어 보세요. 파일의 값과 서명 인증서의 값 어느 쪽이든 됩니다.", "If the maker published a SHA-256, paste it here. Either the file's or the signing certificate's works.")) {
+        if (!on) NowBtn(t("붙여 넣기", "Paste one"), icon = Icons.Outlined.Fingerprint) { on = true } else {
+            NowField(text, { text = it.take(20_000) }, Modifier.fillMaxWidth(), label = { Text("SHA-256") }, maxLines = 4)
+            if (text.isNotBlank()) { val m = remember(text, o) { Trust.match(text, o.sha, o.signed.ids) }; val ok = m == Trust.Match.FILE || m == Trust.Match.SIGNER && o.signed.ok
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { if (m != Trust.Match.NONE) Icon(if (ok) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline, if (ok) t("맞음", "Match") else t("다름", "Different"), Modifier.size(20.dp), tint = if (ok) l.good else l.danger)
+                    Body(when { m == Trust.Match.FILE -> t("이 파일과 꼭 같습니다.", "Exactly this file."); m == Trust.Match.SIGNER && o.signed.ok -> t("이 인증서로 서명한 앱이 맞습니다.", "Signed with that certificate."); m == Trust.Match.NONE -> t("아직 SHA-256 이 아닙니다. 0-9, a-f 로 된 64 글자입니다.", "Not a SHA-256 yet. It has 64 characters, 0-9 and a-f."); else -> t("다릅니다. 만든 사람이 알려 준 파일이 아니거나, 다른 버전의 값입니다.", "Different. This isn't the file the maker published, or the value is for another version.") }, modifier = Modifier.weight(1f)) } }
+            if (o.pack.splits.isNotEmpty()) Hint(t("조각으로 나뉜 앱은 기본 APK 의 값과 견줍니다.", "For split apps, the base APK is compared.")); Fact(t("이 파일", "This file"), o.sha); o.signed.ids.firstOrNull()?.let { Fact(t("서명 인증서", "Certificate"), it) } }
+    }
+}
 
 @Composable
 private fun PermSection(o: Opened) {

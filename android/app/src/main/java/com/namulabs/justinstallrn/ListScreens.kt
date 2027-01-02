@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.namulabs.justinstallrn.core.*
 import com.namulabs.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +66,7 @@ fun VaultScreen() {
         NowSection(t("설치 세트", "Install sets"), t("보관한 앱을 묶어 두고 한 번에 설치합니다. 설치하기 전에 앱마다 서명과 권한을 먼저 보여 드립니다.", "Group kept apps and install them in one go. You see each app's signer and permissions first.")) {
             Vault.sets.forEach { s -> RowItem({ Icon(Icons.Outlined.Layers, null, tint = LocalLook.current.sub) }, s.name, s.refs.mapNotNull { Vault.find(it)?.label }.joinToString(), null) { NowBtn(t("열기", "Open")) { Flow.openSet(s); Nav.tab = "install" }; IconButton({ Vault.deleteSet(s) }) { Icon(Icons.Outlined.Close, t("세트 없애기", "Drop the set")) } } }
             NowBtn(t("세트 만들기", "Make a set"), icon = Icons.Outlined.Add, enabled = by.isNotEmpty()) { making = true } }
+        MoveSection()
         BeforeRulesSection()
         if (by.isEmpty()) NowEmpty(t("'앱' 에서 고른 앱의 지금 버전을 보관할 수 있습니다. 업데이트할 때는 옛 버전을 알아서 넣어 둡니다.", "Keep an app's current version from 'Apps'. Updates put the old version here by themselves."), t("앱 고르기", "Choose apps")) { Nav.tab = "apps" }
         by.values.forEach { l -> NowSection(l[0].label, l[0].pkg + (if (now[l[0].pkg] == null) t(" · 지금은 깔려 있지 않음", " · not installed now") else "")) { l.forEach { KeptRow(it, now[it.pkg]) } } }
@@ -72,6 +74,27 @@ fun VaultScreen() {
     if (making) { var name by remember { mutableStateOf("") }; var on by remember { mutableStateOf(emptySet<String>()) }
         Ask(t("설치 세트 만들기", "Make an install set"), { making = false }, { NowBtn(t("그만두기", "Cancel"), kind = Kind.QUIET) { making = false }; NowBtn(t("만들기", "Make it"), kind = Kind.FILL, enabled = name.isNotBlank() && on.isNotEmpty()) { Vault.saveSet(name.trim(), Vault.items.map { it.ref }.filter { it in on }); making = false } }) {
             NowField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), label = { Text(t("세트 이름", "Set name")) }, singleLine = true); by.values.forEach { l -> l.forEach { k -> Tick("${k.label} ${k.version}", null, k.ref in on) { x -> on = (on - l.map { it.ref }.toSet()) + if (x) setOf(k.ref) else emptySet() } } } } }
+}
+
+/** 새 폰으로 이사: 보관함을 파일 하나로 · 열기 · 점검 */
+@Composable
+private fun MoveSection() {
+    var make by remember { mutableStateOf(false) }; var peek by remember { mutableStateOf<Pair<Uri, Moving.Info>?>(null) }; var pick by remember { mutableStateOf<List<Kept>>(emptyList()) }; var reading by remember { mutableStateOf(false) }; val w = VaultWork.what; val all = Vault.items; val l = LocalLook.current
+    val out = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { u -> if (u != null) VaultWork.make(u, pick) }
+    val inn = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) { reading = true; bg { val r = runCatching { App.ctx.contentResolver.openInputStream(u)!!.use { Moving.peek(it) } }; ui { reading = false; r.onSuccess { peek = u to it }.onFailure { toast(it.say()) } } } } }
+    NowSection(t("새 폰으로 이사", "Move to a new phone"), t("보관한 앱과 설치 세트를 파일 하나로 만들어 새 폰에서 엽니다. 열 때 파일마다 확인 값과 서명을 견주고, 맞는 것만 보관함에 넣습니다. 앱의 데이터와 로그인은 옮겨지지 않습니다.", "Turns the kept apps and sets into one file to open on the new phone. Each file's checksum and signature are compared, and only matching ones go into the vault. App data and sign-ins don't move.")) {
+        if (w != null) { Body(when (w) { VaultWork.What.CHECK -> t("보관함을 점검하는 중", "Checking the vault"); VaultWork.What.MAKE -> t("꾸러미를 만드는 중", "Making the bundle"); VaultWork.What.OPEN -> t("꾸러미를 여는 중", "Opening the bundle") } + (if (VaultWork.now.isNotEmpty()) " · ${VaultWork.now}" else ""), true); NowProgress(VaultWork.progress); NowBtn(t("그만두기", "Stop"), kind = Kind.QUIET) { VaultWork.stop() } }
+        else {
+            VaultWork.said?.let { Body(it, true); VaultWork.bad.take(30).forEach { b -> Hint("• ${b.first}: ${b.second}") }; if (VaultWork.broken.isNotEmpty()) NowBtn(t("깨진 것 지우기", "Delete the damaged ones"), kind = Kind.DANGER) { VaultWork.broken.forEach { k -> Vault.delete(k) }; VaultWork.clear() } }
+            Buttons { NowBtn(t("꾸러미 만들기", "Make a bundle"), icon = Icons.Outlined.Inventory2, enabled = all.isNotEmpty()) { make = true }; NowBtn(if (reading) t("읽는 중…", "Reading…") else t("꾸러미 열기", "Open a bundle"), icon = Icons.Outlined.FileOpen, enabled = !reading) { inn.launch(arrayOf("*/*")) }; NowBtn(t("보관함 점검", "Check the vault"), icon = Icons.Outlined.FactCheck, enabled = all.isNotEmpty()) { VaultWork.check() } } }
+    }
+    if (make) { var old by remember { mutableStateOf(false) }; var off by remember { mutableStateOf(emptySet<String>()) }; val by = all.groupBy { it.pkg }; val got = by.filterKeys { it !in off }.values.flatMap { v -> if (old) v else listOf(v.maxBy { it.code }) }
+        Ask(t("이사 꾸러미 만들기", "Make a moving bundle"), { make = false }, { NowBtn(t("그만두기", "Cancel"), kind = Kind.QUIET) { make = false }; NowBtn(t("저장할 곳 고르기", "Choose where to save"), kind = Kind.FILL, enabled = got.isNotEmpty()) { make = false; pick = got; out.launch("JustInstallrn-move-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + ".zip") } }) {
+            Body(t("앱 ${by.size - off.count { it in by }}개, 버전 ${got.size}개, ${sizeText(got.sumOf { it.size })}", "${by.size - off.count { it in by }} apps, ${got.size} versions, ${sizeText(got.sumOf { it.size })}"), true); Tick(t("옛 버전도 모두 담기", "Include older versions"), null, old) { old = it }
+            by.forEach { (p, v) -> Tick(v[0].label, v.maxBy { it.code }.version, p !in off) { x -> off = if (x) off - p else off + p } } } }
+    peek?.let { (u, i) -> Ask(t("이 꾸러미를 열까요?", "Open this bundle?"), { peek = null }, { NowBtn(t("그만두기", "Cancel"), kind = Kind.QUIET) { peek = null }; NowBtn(t("보관함에 넣기", "Put in the vault"), kind = Kind.FILL) { peek = null; VaultWork.open(u) } }) {
+        Body(t("${dateText(i.time)} 에 만든 꾸러미 · 앱 파일 ${i.apps.size}개 · ${sizeText(i.size)}", "Made ${dateText(i.time)} · ${i.apps.size} app versions · ${sizeText(i.size)}"), true); val free = App.ctx.filesDir.usableSpace; if (i.size > free - (100L shl 20)) Text(t("남은 공간이 ${sizeText(free)} 라서 다 넣지 못할 수 있습니다.", "Only ${sizeText(free)} free; some may not fit."), color = l.danger, fontSize = 14.sp)
+        Body(t("설치하지는 않습니다. 보관함에 넣은 뒤, 설치할 때 앱마다 서명과 권한을 다시 보여 드립니다.", "Nothing is installed yet. When you install from the vault, each app's signer and permissions are shown again.")); i.apps.take(60).forEach { Hint("${it.label.filter { c -> c.code >= 32 }} ${it.version}  ·  ${it.pkg}") }; if (i.apps.size > 60) Hint("…") } }
 }
 
 /** 규칙이 바뀌기 전에 — 스토어에서 받지 않은 앱을 한꺼번에 보관 */

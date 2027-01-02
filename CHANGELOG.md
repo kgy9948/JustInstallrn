@@ -1,5 +1,31 @@
 # JustInstallrn
 
+## 0.11.0 (2027-01-02)
+- **새 폰으로 이사**: 보관함의 앱과 설치 세트를 파일 하나로 만들어 새 폰에서 엽니다. 열 때 파일마다 확인 값(SHA-256), 패키지, 버전, 서명을 견주고 맞는 것만 보관함에 넣습니다. 컴퓨터에서도 그냥 열리는 zip 이고, 만든 뒤에는 정말 다 적혔는지 도로 읽어 확인합니다. 앱의 데이터와 로그인은 옮겨지지 않습니다
+- **무엇이 달라지나**: 깔린 앱과 파일을 견줘 늘어난 권한, 빠진 권한, 다른 앱이 부를 수 있는 문, 맞춘 Android, 크기를 설치 전에 보여 줍니다
+- **흉내 낸 앱 알아보기**: 깔린 앱과 이름이 같은데 다른 사람이 만든 앱, 눈에 안 보이는 글자가 든 이름, 전에 이 폰에 있던 같은 앱과 서명이 다른 파일이면 알려 드립니다
+- **확인 값 맞춰 보기**: 만든 사람이 알려 준 SHA-256 을 붙여 넣으면 이 파일이 맞는지 알려 줍니다
+- **보관함 점검**: 보관한 파일이 넣을 때 그대로인지 확인하고, 깨진 것을 골라 지웁니다
+- 옛 앱을 지우고 새로 설치하다가 실패하면 **옛 앱을 도로 설치합니다**. 옛 앱을 보관하지 못하면 아예 지우지 않습니다 (전에는 보관에 실패해도 지웠습니다)
+- 업데이트는 릴리스에 적힌 확인 값과 맞는 파일만 받습니다. 값을 읽지 못하면 받지 않습니다
+- 묶음 파일을 풀기 전에 자리가 있는지 보고, 적힌 것보다 많이 나오는 파일은 멈춥니다
+- 이미 보관한 버전이 깨져 있으면 다시 보관할 때 새것으로 바꿉니다. 저장 공간이 모자라 막힌 설치를 폰마다 알아듣습니다
+- Android 가 대답하지 않을 때 '그만두기'가 최대 10분 동안 듣지 않던 것을 고쳤습니다
+- 고침: 여러 앱을 한꺼번에 보관할 때 가끔 일부가 실패하던 것, 고정하는 순간 앱이 꺼지면 보관한 버전이 목록에서 사라질 수 있던 것
+
+---
+- **Move to a new phone**: turns the kept apps and install sets into one file to open on the new phone. Every file's checksum (SHA-256), package, version and signer are compared, and only matching apps go into the vault. It is a plain zip that also opens on a computer, and it is read back after writing to make sure it is complete. App data and sign-ins don't move
+- **What changes**: compares the file with the installed app before installing: new and dropped permissions, entry points open to other apps, target Android, size
+- **Spots look-alikes**: tells you when an app has the same name as an installed one but comes from someone else, when a name contains invisible characters, and when a file is signed by someone else than the same app you had before
+- **Check a checksum**: paste the SHA-256 the maker published to see whether this is that file
+- **Check the vault**: confirms that kept files are exactly as they were saved, and lets you delete damaged ones
+- If a fresh install fails after the old app was removed, **the old app is installed again**. If the old app can't be kept first, it isn't removed (it used to be removed anyway)
+- An update is only downloaded when its checksum from the release can be read, and only installed when it matches
+- Bundles are checked for space before unpacking, and files that turn out larger than they say are stopped
+- A damaged copy in the vault is replaced when the same version is kept again. More phones' "no space" answers are explained
+- Fixed: "Stop" had no effect for up to 10 minutes while Android did not answer
+- Fixed: keeping many apps at once sometimes failed for some of them, and a kept version could vanish from the list if the app was closed while pinning it
+
 ## 0.10.4 (2027-01-01)
 - **무선 디버깅으로 이 폰에 연결할 때의 보안을 손봤습니다.** 전에는 폰의 다른 앱이 무선 디버깅인 척 대답해도 JustInstallrn 이 알아채지 못할 수 있었습니다. 이제 무선 디버깅은 암호화된 연결만 받아들이고, 암호화 없이 대답하면 연결하지 않습니다
 - 정해진 모양의 확인 요청에만 답하고, 꾸며 낸 길이나 파일 이름을 받으면 연결을 끊습니다

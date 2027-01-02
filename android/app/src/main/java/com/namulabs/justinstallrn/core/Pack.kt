@@ -123,11 +123,14 @@ object Packs {
             // bundletool 묶음: splits/ 가 있으면 standalones/ 는 옛 기기용이라 필요 없음
             var apks = all.filter { it.name.endsWith(".apk", true) }; if (apks.any { it.name.startsWith("splits/") }) apks = apks.filter { !it.name.startsWith("standalones/") }
             if (apks.isEmpty() && f.name.endsWith(".apkm", true)) throw Say("암호가 걸린 옛 .apkm 파일은 열 수 없습니다", "Old encrypted .apkm files can't be opened")
+            if (z.getEntry("list.json") != null && all.any { it.name.startsWith("apps/") }) throw Say("이사 꾸러미입니다. '보관함'의 '새 폰으로 이사'에서 열어 주세요", "This is a moving bundle. Open it in the vault, under 'Move to a new phone'")
+            // 작은 묶음이 풀면 폰을 채우는 일이 없게: 자리와 개수를 먼저 보고, 적힌 것보다 많이 나오면 멈춤
+            val need = apks.sumOf { it.size.coerceAtLeast(0) }; if (apks.size > 2000 || need < 0 || dir.usableSpace < need + (50L shl 20)) throw Say("풀 공간이 모자랍니다. 이 묶음을 풀면 ${need shr 20} MB 입니다", "Not enough space: this bundle unpacks to ${need shr 20} MB")
             val total = apks.sumOf { it.size.coerceAtLeast(1) }.toFloat(); var done = 0L
             apks.forEachIndexed { i, e ->
                 // 안에 적힌 이름은 쓰지 않음 (../ 로 다른 곳에 쓰려는 파일을 막음)
                 val o = File(dir, "%03d_%s".format(i, e.name.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(80)))
-                z.getInputStream(e).use { s -> o.outputStream().use { t -> val b = ByteArray(1 shl 17); while (true) { val n = s.read(b); if (n < 0) break; t.write(b, 0, n); done += n; progress(done / total) } } }
+                z.getInputStream(e).use { s -> o.outputStream().use { t -> val b = ByteArray(1 shl 17); var k = 0L; while (true) { val n = s.read(b); if (n < 0) break; k += n; if (k > e.size) throw Say("묶음 파일이 깨졌거나 꾸며졌습니다 (적힌 크기보다 큼)", "The bundle is damaged or made up (larger than it says)"); t.write(b, 0, n); done += n; progress(done / total) } } }
                 out += apk(o)
             }
             for (e in all) { val n = e.name.substringAfterLast('/'); if (!n.endsWith(".obb", true)) continue; val pkg = OBB.find(n)?.groupValues?.get(1) ?: e.name.split('/').dropLast(1).lastOrNull() ?: continue; if (!NAME.matches(pkg)) continue; obbs += Pack.Obb(pkg, n, e.size) { z.getInputStream(e) }; keep = true }

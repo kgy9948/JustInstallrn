@@ -84,6 +84,15 @@ adb install --user 0 "app.apk"
 
 보관함의 '규칙이 바뀌기 전에'에서는 스토어 밖에서 받은 앱을 모두 한꺼번에 보관합니다. 만들어진 설치 세트를 열면 앱마다 서명과 권한을 보여 주고, 고른 것만 차례로 설치합니다.
 
+### 새 폰으로 옮기기
+
+1. 옛 폰의 '보관함'에서 옮길 앱을 보관해 둡니다. '직접 설치한 앱 모두 보관'을 쓰면 한 번에 됩니다.
+2. '꾸러미 만들기'를 눌러 담을 앱을 고르고 저장할 곳을 정합니다.
+3. 만든 파일을 새 폰으로 옮기고, 새 폰의 JustInstallrn 에서 '꾸러미 열기'로 고릅니다.
+4. 만들어진 설치 세트를 열어 서명과 권한을 보고 설치합니다.
+
+앱의 데이터와 로그인은 옮겨지지 않습니다. '바꿔서 설치'한 앱을 이어서 바꾸려면 설정에서 내 서명 열쇠도 따로 내보내세요.
+
 ## 10. 위험한 설정과 되돌리는 법
 
 '개발자 확인' 화면에서 Play 프로텍트의 설치 검사와 검증 서비스를 끌 수 있습니다. 권하지 않습니다. 세 번 경고를 읽고 문장을 직접 입력해야 하며, 붙여 넣기는 되지 않습니다.
@@ -198,6 +207,15 @@ Auto Blocker can stop apps from outside a store and debugging. Look for it in Se
 Updating an app puts its old version in the vault. If you don't like the new one, pick the old one there. You can also export it to a file for another device.
 
 "Before the rules change" in the vault keeps every app you got outside a store. Open the set it makes to see each app's signer and permissions, then install the ones you pick.
+
+### Move to a new phone
+
+1. On the old phone, keep the apps you want in the vault. 'Keep all sideloaded apps' does it in one go.
+2. Tap 'Make a bundle', pick the apps and choose where to save it.
+3. Copy the file to the new phone and pick it there with 'Open a bundle'.
+4. Open the install set that was made, check signers and permissions, and install.
+
+App data and sign-ins don't move. To keep changing apps you changed before, export your signing key in Settings as well.
 
 ## 10. Risky settings and how to undo them
 

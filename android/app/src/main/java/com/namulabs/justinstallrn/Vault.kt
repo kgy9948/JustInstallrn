@@ -48,10 +48,10 @@ object Installed {
     fun face(f: File, parts: List<String> = emptyList()): Pair<String?, Drawable?> { val a = pm.getPackageArchiveInfo(f.path, 0)?.applicationInfo ?: return null to null; a.sourceDir = f.path; a.publicSourceDir = f.path; if (parts.isNotEmpty()) { a.splitSourceDirs = parts.toTypedArray(); a.splitPublicSourceDirs = a.splitSourceDirs }; return runCatching { a.loadLabel(pm).toString() }.getOrNull() to runCatching { a.loadIcon(pm) }.getOrNull() }
 }
 
-class Kept(val pkg: String, val id: String, val label: String, val code: Long, val version: String, val time: Long, val size: Long, val pinned: Boolean, val signer: String, val dir: File) {
+class Kept(val pkg: String, val id: String, val label: String, val code: Long, val version: String, val time: Long, val size: Long, val pinned: Boolean, val signer: String, val dir: File, /** 파일마다 SHA-256 (0.10 까지 넣은 것은 비어 있음) */ val sums: Map<String, String> = emptyMap()) {
     val ref get() = "$pkg/$id"
     val files get() = dir.listFiles()?.filter { it.name.endsWith(".apk") }?.sortedBy { if (it.name == "base.apk") "" else it.name } ?: emptyList()
-    fun json() = JSONObject().put("label", label).put("code", code).put("version", version).put("time", time).put("size", size).put("pinned", pinned).put("signer", signer)
+    fun json() = JSONObject().put("label", label).put("code", code).put("version", version).put("time", time).put("size", size).put("pinned", pinned).put("signer", signer).put("sums", JSONObject(sums))
 }
 class AppSet(val name: String, val refs: List<String>)
 
@@ -59,9 +59,10 @@ object Vault {
     private lateinit var root: File; private lateinit var setsFile: File
     var items by mutableStateOf<List<Kept>>(emptyList()); private set
     var sets by mutableStateOf<List<AppSet>>(emptyList()); private set
-    fun init(c: Context) { root = File(c.filesDir, "vault").apply { mkdirs() }; setsFile = File(c.filesDir, "sets.json"); reload() }
-    fun reload() = bg { val l = scan(); val s = runCatching { val a = JSONArray(setsFile.readText()); (0 until a.length()).map { i -> a.getJSONObject(i).let { o -> AppSet(o.getString("name"), o.getJSONArray("refs").let { r -> (0 until r.length()).map { r.getString(it) } }) } } }.getOrDefault(emptyList()); ui { items = l; sets = s } }
-    private fun scan() = root.listFiles()?.flatMap { p -> p.listFiles()?.mapNotNull { d -> if (d.name.endsWith(".tmp")) { d.deleteRecursively(); null } else runCatching { JSONObject(File(d, "meta.json").readText()).let { Kept(p.name, d.name, it.getString("label"), it.getLong("code"), it.getString("version"), it.getLong("time"), it.getLong("size"), it.optBoolean("pinned"), it.optString("signer"), d) } }.getOrNull() } ?: emptyList() }?.sortedWith(compareBy<Kept> { it.label.lowercase() }.thenByDescending { it.code }.thenByDescending { it.time }) ?: emptyList()
+    fun init(c: Context) { root = File(c.filesDir, "vault").apply { mkdirs() }; setsFile = File(c.filesDir, "sets.json"); reload(true) }
+    /** clean = 켤 때 한 번: 넣다 만 것 치우기 (그 뒤에는 지금 넣는 중인 것일 수 있어 건드리지 않음) */
+    fun reload(clean: Boolean = false) = bg { val l = if (clean) synchronized(this) { scan(true) } else scan(); val s = runCatching { val a = JSONArray(setsFile.readText()); (0 until a.length()).map { i -> a.getJSONObject(i).let { o -> AppSet(o.getString("name"), o.getJSONArray("refs").let { r -> (0 until r.length()).map { r.getString(it) } }) } } }.getOrDefault(emptyList()); ui { items = l; sets = s } }
+    private fun scan(clean: Boolean = false) = root.listFiles()?.flatMap { p -> p.listFiles()?.mapNotNull { d -> if (d.name.endsWith(".tmp")) { if (clean) d.deleteRecursively(); null } else runCatching { JSONObject(File(d, "meta.json").readText()).let { Kept(p.name, d.name, it.getString("label"), it.getLong("code"), it.getString("version"), it.getLong("time"), it.getLong("size"), it.optBoolean("pinned"), it.optString("signer"), d, it.optJSONObject("sums")?.let { o -> o.keys().asSequence().associateWith { x -> o.getString(x) } } ?: emptyMap()) } }.getOrNull() } ?: emptyList() }?.sortedWith(compareBy<Kept> { it.label.lowercase() }.thenByDescending { it.code }.thenByDescending { it.time }) ?: emptyList()
     val size get() = items.sumOf { it.size }
     fun find(ref: String) = items.find { it.ref == ref }
 
@@ -75,19 +76,31 @@ object Vault {
     @Synchronized fun saveInstalled(pkg: String, progress: (Float) -> Unit = {}): Kept { val p = Installed.info(pkg) ?: throw Say("깔려 있지 않은 앱입니다", "That app isn't installed"); val a = p.applicationInfo!!; return save(pkg, a.loadLabel(App.ctx.packageManager).toString(), Installed.code(p), p.versionName ?: "", Installed.signers(p).firstOrNull() ?: "", Installed.files(a), progress) }
     @Synchronized fun savePack(p: Pack, chosen: Set<String>, label: String, signer: String) = save(p.pkg, label, p.main.code, p.main.version, signer, p.chosen(chosen).map { it.file }) { }
     private fun save(pkg: String, label: String, code: Long, version: String, signer: String, files: List<File>, progress: (Float) -> Unit): Kept {
-        val dir0 = File(root, pkg); val id = "$code-" + Packs.sha256(files[0]).take(10); val dir = File(dir0, id); scan().find { it.pkg == pkg && it.id == id }?.let { return it }
+        val dir0 = File(root, pkg); val id = "$code-" + Packs.sha256(files[0]).take(10); val dir = File(dir0, id); val was = scan().find { it.pkg == pkg && it.id == id }; if (was != null) { if (wrong(was) == null) return was; Log.i("보관한 것이 깨져 있어 새로 넣음: $id"); dir.deleteRecursively() }   // 깨진 것을 믿고 옛 앱을 지우지 않게
         val total = files.sumOf { it.length() }; if (root.usableSpace < total + (50L shl 20)) throw Say("보관할 공간이 모자랍니다 (${sizeText(total)} 필요)", "Not enough space to keep it (needs ${sizeText(total)})")
         val tmp = File(dir0, "$id.tmp").apply { deleteRecursively(); mkdirs() }; var done = 0L
         try {
-            files.forEachIndexed { i, f -> f.copyTo(File(tmp, if (i == 0) "base.apk" else "split_%02d_%s.apk".format(i, f.name.removeSuffix(".apk").replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(60)))); done += f.length(); progress(done / total.toFloat()) }
-            val k = Kept(pkg, id, label, code, version, System.currentTimeMillis(), total, false, signer, dir); File(tmp, "meta.json").writeText(k.json().toString()); if (!tmp.renameTo(dir)) throw java.io.IOException("rename")
+            val sums = LinkedHashMap<String, String>(); files.forEachIndexed { i, f -> val to = File(tmp, if (i == 0) "base.apk" else "split_%02d_%s.apk".format(i, f.name.removeSuffix(".apk").replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(60))); val sha = f.inputStream().use { s -> to.outputStream().use { o -> Moving.copy(s, o) { done += it; progress(done / total.toFloat()) }.second.also { o.fd.sync() } } }; if (Packs.sha256(to) != sha) throw Say("보관한 파일이 원본과 다릅니다. 저장 공간에 문제가 있을 수 있습니다", "The kept copy differs from the original. The storage may be failing"); sums[to.name] = sha }
+            val k = Kept(pkg, id, label, code, version, System.currentTimeMillis(), total, false, signer, dir, sums); meta(k, tmp); if (!tmp.renameTo(dir)) throw java.io.IOException("rename")
             trim(pkg, id); reload(); return k
         } finally { tmp.deleteRecursively() }
     }
     /** 앱마다 정한 수만 남김 (고정한 것 · 세트에 든 것은 세지 않고 남김) */
     private fun trim(pkg: String, fresh: String) { val used = sets.flatMap { it.refs }.toSet(); scan().filter { it.pkg == pkg && !it.pinned && it.ref !in used }.sortedByDescending { it.time }.drop(Prefs.keep.coerceAtLeast(1)).filter { it.id != fresh }.forEach { it.dir.deleteRecursively() } }
     fun delete(k: Kept) = bg { k.dir.deleteRecursively(); k.dir.parentFile?.delete(); val left = sets.map { AppSet(it.name, it.refs - k.ref) }.filter { it.refs.isNotEmpty() }; store(left); reload() }
-    fun pin(k: Kept, on: Boolean) = bg { val n = Kept(k.pkg, k.id, k.label, k.code, k.version, k.time, k.size, on, k.signer, k.dir); File(k.dir, "meta.json").writeText(n.json().toString()); reload() }
+    fun pin(k: Kept, on: Boolean) = bg { meta(Kept(k.pkg, k.id, k.label, k.code, k.version, k.time, k.size, on, k.signer, k.dir, k.sums)); reload() }
+    /** 통째로 바꿔 씀: 중간에 꺼져도 보관한 앱이 목록에서 사라지지 않게 */
+    private fun meta(k: Kept, at: File = k.dir) { val t = File(at, "meta.json.new"); t.outputStream().use { o -> o.write(k.json().toString().toByteArray()); o.fd.sync() }; if (!t.renameTo(File(at, "meta.json"))) throw java.io.IOException("rename") }
+    fun has(ref: String) = File(root, ref).let { File(it, "meta.json").isFile }
+    /** 꾸러미에서 온 앱 한 벌 (이미 확인한 파일들을 옮겨 넣음) */
+    @Synchronized fun put(a: Moving.App, files: List<File>) {
+        val dir0 = File(root, a.pkg); val dir = File(dir0, a.id); if (has(a.ref)) return; val tmp = File(dir0, "${a.id}.tmp").apply { deleteRecursively(); mkdirs() }
+        try { files.forEachIndexed { i, f -> val to = File(tmp, a.files[i].name); if (!f.renameTo(to)) { f.copyTo(to); f.delete() } }; meta(Kept(a.pkg, a.id, a.label.ifBlank { a.pkg }, a.code, a.version, System.currentTimeMillis(), a.size, a.pinned, a.signer, dir, a.files.associate { it.name to it.sha }), tmp); dir.deleteRecursively(); if (!tmp.renameTo(dir)) throw java.io.IOException("rename") } finally { tmp.deleteRecursively() }
+    }
+    /** 파일마다 확인 값. 옛 버전에서 넣은 것이라 없으면 지금 셈 */
+    fun sums(k: Kept): Map<String, String> = k.files.associate { it.name to (k.sums[it.name] ?: Packs.sha256(it)) }
+    /** 넣을 때와 달라졌으면 까닭 */
+    fun wrong(k: Kept): Say? { val l = k.files; if (l.isEmpty() || l[0].name != "base.apk" || k.sums.isNotEmpty() && l.map { it.name }.toSet() != k.sums.keys) return Say("파일이 빠져 있습니다", "Files are missing"); return try { l.forEachIndexed { i, f -> val s = Packs.sha256(f); if (k.sums[f.name]?.let { it != s } == true || i == 0 && !k.id.endsWith(s.take(10))) return Say("넣을 때와 내용이 다릅니다", "Its content changed since it was saved") }; if (k.sums.isEmpty() && l.any { f -> Signs.read(f).let { !it.ok && it.ids.isEmpty() && it.error != null } }) Say("서명을 읽을 수 없습니다", "Its signature can't be read") else null } catch (e: java.io.IOException) { Say("읽을 수 없습니다", "It can't be read") } }
     fun pack(k: Kept) = Packs.open(k.files, File(App.ctx.cacheDir, "work"), Build.VERSION.SDK_INT).single()
     /** 묶음 하나(.apks)로 내보내기 */
     fun export(k: Kept, out: OutputStream) { ZipOutputStream(out).use { z -> z.setLevel(0); k.files.forEach { f -> z.putNextEntry(ZipEntry(f.name)); f.inputStream().use { it.copyTo(z) }; z.closeEntry() } } }

@@ -34,7 +34,9 @@ FreeDroidWarn 을 만든 분이 이 앱을 보증하거나 추천한 것은 아�
 - **개발자 확인 화면**: 이 폰의 지금 상태, 제도가 시작된 날짜와 나라, Android 의 고급 절차, 컴퓨터로 설치하는 명령을 모아 두었습니다.
 - **설치할 때만 디버깅**: 설치를 시작할 때 무선 디버깅을 켜고, 끝나면 원래대로 되돌립니다.
 - **바꿔서 설치**: 이름, 아이콘, 버전을 바꾸고 필요 없는 권한을 뺀 뒤 내 서명으로 설치합니다.
+- **믿어도 되는지**: 깔린 앱과 무엇이 달라지는지, 이름만 같은 다른 앱은 아닌지, 만든 사람이 알려 준 확인 값(SHA-256)과 맞는지 보여 줍니다.
 - **보관함**: 옛 버전으로 되돌리고, 파일로 내보내고, 여러 앱을 묶어 한 번에 설치합니다. 묶음을 설치하기 전에도 앱마다 서명과 권한을 보여 줍니다.
+- **새 폰으로 이사**: 보관함을 파일 하나로 만들어 새 폰에서 엽니다. 확인 값과 서명이 맞는 앱만 들어갑니다 (데이터와 로그인은 빼고).
 
 Android 8 이상에서 됩니다. 폰의 기본 사용자에게만 설치하며, 업무 프로필이나 듀얼 앱, 보안 폴더에는 설치하지 않습니다.
 
@@ -82,7 +84,9 @@ The author of FreeDroidWarn does not endorse or recommend this app.
 - **Developer verification screen**: this phone's state, dates and countries, Android's advanced flow, and the command for a PC.
 - **Debugging only while installing**: wireless debugging comes on for an install and goes back afterwards.
 - **Change first**: change name, icon or version, drop permissions, and install with your own signature.
+- **Can you trust it**: shows what changes against the installed app, spots apps that only share a name, and compares the SHA-256 the maker published.
 - **Vault**: go back to old versions, export files, and install several apps as a set. You see each app's signer and permissions before a set is installed.
+- **Move to a new phone**: turns the vault into one file. Only apps whose checksum and signer match go in (without data and sign-ins).
 
 Android 8 or newer. It only installs for the phone's main user, never into a work profile, dual-app space or secure folder.
 

@@ -17,10 +17,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** 연 앱 하나와 화면에 보일 것 */
-class Opened(val pack: Pack, val label: String, val icon: Bitmap?, val signed: Signed, val now: Now?, val nowPerms: Set<String>, val sources: List<Uri>, val sha: String) {
+class Opened(val pack: Pack, val label: String, val icon: Bitmap?, val signed: Signed, val now: Now?, val nowPerms: Set<String>, val sources: List<Uri>, val sha: String, /** 이름 · 서명에서 눈에 띄는 것 */ val hints: List<Issue> = emptyList()) {
     var chosen by mutableStateOf(Packs.suggest(pack, Flow.device())); var opts by mutableStateOf(Prefs.opts); var way by mutableStateOf(Ways.now()); var plan by mutableStateOf<Plan?>(null)
     /** 바꿀 것이 있으면 바꾼 뒤의 모습으로 미리 확인 */
-    fun issues(): List<Issue> = if (Ways.mainUser) look() else listOf(Issue(Issue.Level.STOP, NotMain.ko, NotMain.en)) + look()
+    fun issues(): List<Issue> = if (Ways.mainUser) look() + hints else listOf(Issue(Issue.Level.STOP, NotMain.ko, NotMain.en)) + look()
     private fun look(): List<Issue> {
         val p = plan ?: return Preflight.check(pack, chosen, now, signed.ids, signed.ok, Flow.device(), way, opts)
         val b = pack.main; val pkg = p.pkg ?: b.pkg; val n = if (pkg == b.pkg) now else Installed.now(pkg)
@@ -72,7 +72,8 @@ object Flow {
     private fun look(p: Pack, src: List<Uri>): Opened {
         val m = p.main; val pm = App.ctx.packageManager; val face = runCatching { Installed.face(m.file, p.apks.filter { it !== m && it.split in Packs.suggest(p, device()) }.map { it.file.path }) }.getOrDefault(null to null); val info = runCatching { pm.getPackageInfo(p.pkg, android.content.pm.PackageManager.GET_PERMISSIONS) }.getOrNull()
         val s = Signs.read(m.file, Build.VERSION.SDK_INT); val bad = p.apks.filter { it !== m }.any { x -> Signs.read(x.file, Build.VERSION.SDK_INT).let { !it.ok || it.ids != s.ids } }
-        return Opened(p, face.first?.takeIf { it != p.pkg } ?: m.label ?: info?.applicationInfo?.loadLabel(pm)?.toString() ?: p.pkg, runCatching { (face.second ?: Installed.icon(p.pkg))?.toBitmap(144, 144) }.getOrNull(), if (bad) Signed(false, s.ids, s.names, s.schemes, "parts") else s, Installed.now(p.pkg), info?.requestedPermissions?.toSet() ?: emptySet(), src, Packs.sha256(m.file))
+        val label = face.first?.takeIf { it != p.pkg } ?: m.label ?: info?.applicationInfo?.loadLabel(pm)?.toString() ?: p.pkg; val sg = if (bad) Signed(false, s.ids, s.names, s.schemes, "parts") else s; val now = Installed.now(p.pkg)
+        return Opened(p, label, runCatching { (face.second ?: Installed.icon(p.pkg))?.toBitmap(144, 144) }.getOrNull(), sg, now, info?.requestedPermissions?.toSet() ?: emptySet(), src, Packs.sha256(m.file), runCatching { Names.issues(label, p.pkg, sg, now) }.onFailure { Log.e("names", it) }.getOrDefault(emptyList()))
     }
 
     private fun name(u: Uri): String = runCatching { App.ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull() ?: u.lastPathSegment?.substringAfterLast('/') ?: "app.apk"
@@ -85,7 +86,7 @@ object Flow {
                 c.connectTimeout = 15_000; c.readTimeout = 30_000; c.setRequestProperty("User-Agent", "JustInstallrn"); val code = c.responseCode; if (code != 200) throw Say("받을 수 없습니다 (서버 답: $code)", "Can't download it (server said $code)"); if (c.url.protocol != "https") throw Say("안전하지 않은 주소로 넘어가서 그만두었습니다", "Stopped: the address moved to an insecure one")
                 val total = c.contentLengthLong; if (total > 0 && dir.usableSpace < total * 2 + (50L shl 20)) throw Say("받을 공간이 모자랍니다 (${sizeText(total)})", "Not enough space (${sizeText(total)})")
                 val name = Regex("""filename="?([^";]+)""").find(c.getHeaderField("Content-Disposition") ?: "")?.groupValues?.get(1) ?: c.url.path.substringAfterLast('/').ifEmpty { "app.apk" }; val f = File(dir, "dl." + name.substringAfterLast('.', "apk").filter { it.isLetterOrDigit() }.take(5)); var done = 0L
-                c.inputStream.use { s -> f.outputStream().use { o -> val b = ByteArray(1 shl 16); while (true) { if (n != turn) return@go; val k = s.read(b); if (k < 0) break; if (done == 0L && k >= 2 && (b[0] != 'P'.code.toByte() || b[1] != 'K'.code.toByte())) throw Say("앱 파일이 아니라 웹 페이지 등을 돌려주는 주소입니다. 파일로 바로 이어지는 주소가 필요합니다", "That address returns something else, such as a web page. Use a direct link to the file"); o.write(b, 0, k); done += k; if (total > 0) set(n, done / total.toFloat() * .5f) } } }
+                c.inputStream.use { s -> f.outputStream().use { o -> val b = ByteArray(1 shl 16); while (true) { if (n != turn) return@go; val k = s.read(b); if (k < 0) break; if (total <= 0 && done shr 24 != (done + k) shr 24 && dir.usableSpace < (200L shl 20)) throw Say("받을 공간이 모자랍니다", "Not enough space"); if (done == 0L && k >= 2 && (b[0] != 'P'.code.toByte() || b[1] != 'K'.code.toByte())) throw Say("앱 파일이 아니라 웹 페이지 등을 돌려주는 주소입니다. 파일로 바로 이어지는 주소가 필요합니다", "That address returns something else, such as a web page. Use a direct link to the file"); o.write(b, 0, k); done += k; if (total > 0) set(n, done / total.toFloat() * .5f) } } }
                 if (total > 0 && done != total) throw java.net.SocketTimeoutException(); finish(n, listOf(f), mapOf(f to name), dir, emptyList())
             } finally { c.disconnect() } } }
 

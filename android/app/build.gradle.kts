@@ -13,8 +13,8 @@ android {
         applicationId = "com.namulabs.justinstallrn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.10.4"
+        versionCode = 10
+        versionName = "0.11.0"
         buildConfigField("boolean", "BETA", "true")          // 사전 릴리스로 내는 판 (정보에 '베타' 로 보임)
         // 공개 앱: 사이트 releases.json → GitHub → 해시 확인 → 태그 (다른 공개 앱과 같은 방식)
         buildConfigField("boolean", "SELF_UPDATE", "true")

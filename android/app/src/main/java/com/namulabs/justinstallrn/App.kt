@@ -18,9 +18,9 @@ class App : Application() {
         super.onCreate(); ctx = this
         Log.init(this); Prefs.init(this); if (Ways.mainUser) Once.init(this)
         NowThemes.init(this, Look.simple(false, 0x6B3FD4), Look.simple(true, 0xA286E4)) { isKo() }
-        Vault.init(this); History.init(this); Updater.init(this); Jobs.init(this); SessionWay.tidy(); Policy.load()
+        Vault.init(this); Names.init(this); History.init(this); Updater.init(this); Jobs.init(this); SessionWay.tidy(); Policy.load()
         // 지난번에 풀어 둔 임시 파일 정리
-        bg { cacheDir.listFiles()?.filter { it.name in setOf("work", "report") }?.forEach { it.deleteRecursively() } }
+        bg { cacheDir.listFiles()?.filter { it.name in setOf("work", "report", "moving") }?.forEach { it.deleteRecursively() } }
     }
     companion object { lateinit var ctx: App; private set }
 }
