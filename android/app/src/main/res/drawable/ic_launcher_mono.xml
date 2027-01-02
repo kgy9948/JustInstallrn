@@ -1,10 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- namu/make.py 가 만든 파일 -->
+<!-- JustInstallrn adaptive launcher monochrome (Swiss Duotone) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-  <group android:pivotX="54" android:pivotY="54" android:scaleX="0.923" android:scaleY="0.923">
-    <path android:fillType="evenOdd" android:fillColor="#FFFFFF" android:pathData="M45,40C45,38.2 46.2,37 48,37L60,37C61.8,37 63,38.2 63,40L63,44C63,45.8 64.2,47 66,47L73,47C74.8,47 75.13,47.83 73.83,49.07L56.17,65.93C54.87,67.17 53.13,67.17 51.83,65.93L34.17,49.07C32.87,47.83 33.2,47 35,47L42,47C43.8,47 45,45.8 45,44Z" />
-    <path android:fillType="evenOdd" android:fillColor="#FFFFFF" android:pathData="M48,27L60,27C61.66,27 63,28.34 63,30L63,32.5C63,33.05 62.55,33.5 62,33.5L46,33.5C45.45,33.5 45,33.05 45,32.5L45,30C45,28.34 46.34,27 48,27Z" />
-    <path android:fillType="evenOdd" android:fillColor="#FFFFFF" android:fillAlpha="0.55" android:pathData="M34,71L76.5,71C77.88,71 79,72.12 79,73.5L79,76C79,78.76 76.76,81 74,81L31.5,81C30.12,81 29,79.88 29,78.5L29,76C29,73.24 31.24,71 34,71Z" />
-  </group>
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="19"
+        android:translateY="19"
+        android:scaleX="0.70"
+        android:scaleY="0.70">
+        <path
+            android:pathData="M27.5,68h45a4.5,4.5 0 0,1 4.5,4.5v0a4.5,4.5 0 0,1 -4.5,4.5h-45a4.5,4.5 0 0,1 -4.5,-4.5v-0a4.5,4.5 0 0,1 4.5,-4.5z"
+            android:fillColor="#80FFFFFF" />
+        <path
+            android:pathData="M50,22h0a6,6 0 0,1 6,6v15a6,6 0 0,1 -6,6h-0a6,6 0 0,1 -6,-6v-15a6,6 0 0,1 6,-6z"
+            android:fillColor="#FFFFFF" />
+        <path
+            android:pathData="M30 43 L50 63 L70 43 Z"
+            android:fillColor="#FFFFFF" />
+    </group>
 </vector>
